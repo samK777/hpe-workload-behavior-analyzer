@@ -1,17 +1,17 @@
 # Ujjwal Kalra
 
-My work on the HPE Workload Behaviour Analyzer, grouped by project stage. Stages 1 and 2 were done together by the whole team; stages 3–6 are my own work.
+My work on the HPE Workload Behaviour Analyzer, grouped by project stage. Stages 1 and 2 were done jointly by the whole team using shared scripts. Stages 3–6 are also team stages, but each member built their own method; the files here are my part.
 
 All scripts read `data/processed/ALL_MERGED_PREPROCESSED_V3.csv` unless stated otherwise. Python packages used: numpy, pandas, scipy, scikit-learn, matplotlib, reportlab, psutil, pyod, xgboost, lightgbm.
 
-| Stage | Folder | Done by | Status |
+| Stage | Folder | Contribution | Status |
 |---|---|---|---|
-| 1. Data collection | `01-data-collection-common/` | whole team | completed |
-| 2. Preprocessing and feature engineering | `02-preprocessing-common/` | whole team | completed |
-| 3. Workload classification (Random Forest) | `03-workload-classification/` | me | completed |
-| 4. Anomaly detection (dendrogram, Isolation Forest, COPOD) | `04-anomaly-detection/` | me | completed |
-| 5. Remediation demo (fault injection + incident detection) | `05-remediation-demo/` | me | prototype |
-| 6. Optimization Member 2 (Bayesian optimisation + genetic algorithm) | `06-optimization-member2/` | me | simulated |
+| 1. Data collection | `01-data-collection-common/` | whole team, shared scripts | completed |
+| 2. Preprocessing and feature engineering | `02-preprocessing-common/` | whole team, shared scripts | completed |
+| 3. Workload classification (Random Forest) | `03-workload-classification/` | team stage, my individual part | completed |
+| 4. Anomaly detection (dendrogram, Isolation Forest, COPOD) | `04-anomaly-detection/` | team stage, my individual part | completed |
+| 5. Remediation demo (fault injection + incident detection) | `05-remediation-demo/` | team stage, my individual part | prototype |
+| 6. Optimization Member 2 (Bayesian optimisation + genetic algorithm) | `06-optimization-member2/` | team stage, my individual part | simulated |
 
 ---
 
@@ -49,7 +49,9 @@ Turns `ALL_MERGED_FINAL.csv` into `ALL_MERGED_PREPROCESSED_V3.csv`: 42,923 rows,
 python preprocess.py ALL_MERGED_FINAL.csv ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-## 3. Workload classification — Random Forest
+## 3. Workload classification — my part: Random Forest
+
+Team stage: Avichal used XGBoost and Arshita LightGBM; I built the Random Forest and the leakage check that compares all three.
 
 Model: Random Forest (300 trees, `class_weight="balanced"`) on the 54 scaled features. Missing GPU values are set to -999 at fit time.
 
@@ -75,7 +77,9 @@ Random Forest under grouped folds: accuracy 0.567 ± 0.016, macro F1 0.549 ± 0.
 python train_classifiers_stratgroupkfold.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-## 4. Anomaly detection
+## 4. Anomaly detection — my part: dendrogram, Isolation Forest, COPOD
+
+Team stage: each member built a different detector (HDBSCAN, GMM, distance-based, cluster-size, hierarchical + Isolation Forest); mine are below.
 
 **Dendrogram (Ward hierarchical clustering)** — `dendrogram_anomaly_detection.py`
 - Data: test split (8,728 rows), 47 scaled features. GPU columns are left out because they are empty on Mac rows; packet counters are left out because they are running totals since boot.
@@ -92,7 +96,9 @@ python train_classifiers_stratgroupkfold.py data/processed/ALL_MERGED_PREPROCESS
 python dendrogram_anomaly_detection.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-## 5. Remediation demo (prototype)
+## 5. Remediation demo — my part (prototype)
+
+Team stage covering RCA and remediation; my part is fault injection and incident detection.
 
 - `faults.py` — injects a real fault as its own process (`cpu_hog`, `memory_leak`, `disk_fill`). Each fault has a hard time limit and cleans up after itself.
 - `incident.py` — records a quiet baseline, watches 8 system metrics in a 3 s window, and raises an incident when the largest z-score stays at or above 8 for 3 samples in a row. Each incident is saved as JSON with the top metrics, the suspect processes and a first-guess diagnosis.
@@ -110,7 +116,9 @@ The label is a simple rule on the top metric, meant to be replaced by a trained 
 python3 incident.py --fault cpu_hog
 ```
 
-## 6. Optimization Member 2 — configuration tuning (simulated)
+## 6. Optimization — my part: Member 2, configuration tuning (simulated)
+
+Team stage with three members: Member 1 action recommendations, Member 2 settings tuning (me), Member 3 safe remediation.
 
 After RCA names the problem and an action is chosen, this finds the action's settings that recover the system fastest at the lowest cost. It compares a fixed rule, a formula rule, random search, Bayesian optimisation (Gaussian process + expected improvement) and a genetic algorithm.
 
