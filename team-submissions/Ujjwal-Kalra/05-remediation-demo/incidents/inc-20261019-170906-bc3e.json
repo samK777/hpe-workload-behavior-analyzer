@@ -1,0 +1,139 @@
+{
+  "incident_id": "inc-20261019-170906-bc3e",
+  "detected_at": "2026-10-19T17:09:06",
+  "host": "redacted",
+  "platform": "Darwin 25.6.0",
+  "window_seconds": 3.0,
+  "anomaly": {
+    "score": 16.3,
+    "rule": "largest z >= 8.0 for 3 samples in a row",
+    "top_metrics": [
+      {
+        "metric": "disk_read_mbps",
+        "baseline_mean": 0.208,
+        "window_mean": 16.495,
+        "z": 16.3
+      },
+      {
+        "metric": "cpu_percent",
+        "baseline_mean": 4.96,
+        "window_mean": 27.817,
+        "z": 7.6
+      },
+      {
+        "metric": "net_rx_mbps",
+        "baseline_mean": 0.006,
+        "window_mean": 0.277,
+        "z": 5.4
+      }
+    ]
+  },
+  "diagnosis": {
+    "label": "heavy_disk_io",
+    "method": "rule_on_top_metric (placeholder for the trained fault-type model)",
+    "confidence": null
+  },
+  "suspects": {
+    "by_cpu": [
+      {
+        "pid": 24299,
+        "ppid": 24292,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 14.2,
+        "rss_mb": 119.2,
+        "age_s": 174230.1,
+        "parent_cmd": "",
+        "child_pids": []
+      },
+      {
+        "pid": 81606,
+        "ppid": 24292,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 13.7,
+        "rss_mb": 258.2,
+        "age_s": 5379.2,
+        "parent_cmd": "",
+        "child_pids": []
+      },
+      {
+        "pid": 89787,
+        "ppid": 1,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 7.4,
+        "rss_mb": 22.8,
+        "age_s": 2.3,
+        "parent_cmd": "",
+        "child_pids": []
+      }
+    ],
+    "by_memory": [
+      {
+        "pid": 26328,
+        "ppid": 26303,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 1.2,
+        "rss_mb": 861.3,
+        "age_s": 100867.3,
+        "parent_cmd": "",
+        "child_pids": []
+      },
+      {
+        "pid": 24292,
+        "ppid": 1,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 6.5,
+        "rss_mb": 429.7,
+        "age_s": 174230.9,
+        "parent_cmd": "",
+        "child_pids": [
+          24299,
+          24300,
+          24301,
+          24308,
+          24309,
+          24310,
+          24311,
+          24321,
+          24322,
+          24323,
+          24328,
+          24334,
+          24339,
+          24364,
+          24365,
+          24527,
+          24567,
+          24745,
+          26127,
+          26174
+        ]
+      },
+      {
+        "pid": 26459,
+        "ppid": 26458,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 5.7,
+        "rss_mb": 364.6,
+        "age_s": 100853.8,
+        "parent_cmd": "",
+        "child_pids": [
+          26506,
+          89508,
+          89784,
+          26536
+        ]
+      }
+    ]
+  },
+  "_ground_truth": {
+    "fault_kind": "memory_leak",
+    "fault_pid": 89737,
+    "seconds_from_start_to_detection": 26.7
+  }
+}
