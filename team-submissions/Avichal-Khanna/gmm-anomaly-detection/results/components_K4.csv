@@ -1,0 +1,5 @@
+component,mixing_weight_train_pct,test_rows,most_common_workload_share,windows_share_pct,flag_rate_pct
+C0,44.5,930,network_intensive (23%),91,1.9
+C1,18.2,363,stress (37%),36,46.8
+C2,36.6,707,normal (20%),91,1.7
+C3,0.6,0,none,-,-

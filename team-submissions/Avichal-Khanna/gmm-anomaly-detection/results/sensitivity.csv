@@ -1,0 +1,10 @@
+setting,value,roc_auc_stress_proxy,note
+covariance (K=4),full,0.805,pre-planned headline
+covariance (K=4),tied,0.777,
+covariance (K=4),diag,0.853,seen only after the fact; one draw; not used as headline
+covariance (K=4),spherical,0.813,
+K (full cov),2,0.812,
+K (full cov),4,0.805,BIC choice on main draw
+K (full cov),8,0.776,
+K (full cov),12,0.764,
+K (full cov),15,0.772,
