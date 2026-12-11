@@ -1,0 +1,1013 @@
+{
+  "uid": "wla-telemetry",
+  "title": "Workload Telemetry",
+  "tags": [
+    "workload-analyser",
+    "telemetry"
+  ],
+  "timezone": "Asia/Kolkata",
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "schemaVersion": 39,
+  "editable": true,
+  "description": "Live system telemetry from the Workload Analyser exporter (psutil readings, same fields as the Stage 1 collector).",
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "label": "Host",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "grafanacloud-prom"
+        },
+        "query": {
+          "query": "label_values(wla_cpu_percent, host)",
+          "refId": "host"
+        },
+        "definition": "label_values(wla_cpu_percent, host)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "workload",
+        "label": "Workload",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "grafanacloud-prom"
+        },
+        "query": {
+          "query": "label_values(wla_cpu_percent{host=~\"$host\"}, workload)",
+          "refId": "workload"
+        },
+        "definition": "label_values(wla_cpu_percent{host=~\"$host\"}, workload)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Right now",
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "gauge",
+      "title": "CPU",
+      "description": "Share of total CPU in use across all cores.",
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(last_over_time(wla_cpu_percent{host=~\"$host\",workload=~\"$workload\"}[30s]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "gauge",
+      "title": "Memory",
+      "description": "Share of physical RAM in use.",
+      "id": 3,
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(last_over_time(wla_memory_percent{host=~\"$host\",workload=~\"$workload\"}[30s]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "gauge",
+      "title": "Swap",
+      "description": "Share of swap space in use. High swap means RAM ran short.",
+      "id": 4,
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(last_over_time(wla_swap_percent{host=~\"$host\",workload=~\"$workload\"}[30s]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 50
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Disk I/O (read + write)",
+      "description": "Bytes read from and written to disk per second.",
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(last_over_time(wla_disk_read_mbps{host=~\"$host\",workload=~\"$workload\"}[30s])) + max(last_over_time(wla_disk_write_mbps{host=~\"$host\",workload=~\"$workload\"}[30s]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "MBs",
+          "decimals": 1,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 100
+              },
+              {
+                "color": "red",
+                "value": 500
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Network (receive + send)",
+      "description": "Network traffic per second, all interfaces including loopback.",
+      "id": 6,
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(last_over_time(wla_network_rx_mbps{host=~\"$host\",workload=~\"$workload\"}[30s])) + max(last_over_time(wla_network_tx_mbps{host=~\"$host\",workload=~\"$workload\"}[30s]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "MBs",
+          "decimals": 2,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 50
+              },
+              {
+                "color": "red",
+                "value": 200
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Last sample",
+      "description": "Seconds since the exporter last sent data. Red means it has stopped.",
+      "id": 7,
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - max(timestamp(wla_cpu_percent{host=~\"$host\",workload=~\"$workload\"}))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 30
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      }
+    },
+    {
+      "type": "state-timeline",
+      "title": "Workload running",
+      "description": "Which workload label the exporter was sending under at each moment. Use it to line up the charts below with the test phases.",
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (workload) (count_over_time(wla_cpu_percent{host=~\"$host\",workload=~\"$workload\"}[$__interval])) * 0 + 1",
+          "legendFormat": "{{workload}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "running"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        },
+        "alignValue": "center"
+      }
+    },
+    {
+      "type": "row",
+      "title": "CPU",
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU usage",
+      "description": "Total CPU across all cores, and the single busiest core.",
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_cpu_percent{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "total CPU \u00b7 {{host}}"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (host) (max_over_time(wla_cpu_core_max{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "busiest core \u00b7 {{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Load average (1 min)",
+      "description": "Average number of processes running or waiting for CPU over the last minute. Above the core count means work is queueing.",
+      "id": 11,
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_load_avg_1m{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "{{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Memory",
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory and swap used",
+      "description": "",
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_memory_percent{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "memory \u00b7 {{host}}"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (host) (max_over_time(wla_swap_percent{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "swap \u00b7 {{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory breakdown",
+      "description": "Used and available RAM in MB, plus cached memory and swap in use.",
+      "id": 14,
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_memory_used_mb{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "used"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (host) (max_over_time(wla_memory_available_mb{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "available"
+        },
+        {
+          "refId": "C",
+          "expr": "max by (host) (max_over_time(wla_memory_cached_mb{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "cached / inactive"
+        },
+        {
+          "refId": "D",
+          "expr": "max by (host) (max_over_time(wla_swap_used_mb{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "swap used"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decmbytes",
+          "custom": {
+            "fillOpacity": 6,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Disk",
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk read / write",
+      "description": "Read above the zero line, write below it.",
+      "id": 16,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_disk_read_mbps{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "read \u00b7 {{host}}"
+        },
+        {
+          "refId": "B",
+          "expr": "-max by (host) (max_over_time(wla_disk_write_mbps{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "write \u00b7 {{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "MBs",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "gauge",
+      "title": "Disk space used (/)",
+      "description": "",
+      "id": 17,
+      "gridPos": {
+        "x": 16,
+        "y": 31,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(last_over_time(wla_disk_usage_percent{host=~\"$host\",workload=~\"$workload\"}[30s]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Network",
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Network receive / send",
+      "description": "Receive above the zero line, send below it. Includes loopback traffic.",
+      "id": 19,
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_network_rx_mbps{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "receive \u00b7 {{host}}"
+        },
+        {
+          "refId": "B",
+          "expr": "-max by (host) (max_over_time(wla_network_tx_mbps{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "send \u00b7 {{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "MBs",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Packets per second",
+      "description": "",
+      "id": 20,
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (max_over_time(wla_network_packets_recv_per_s{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "in"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (host) (max_over_time(wla_network_packets_sent_per_s{host=~\"$host\",workload=~\"$workload\"}[$__interval]))",
+          "legendFormat": "out"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Network errors and drops (per minute)",
+      "description": "New network errors and dropped packets. Should stay at zero.",
+      "id": 21,
+      "gridPos": {
+        "x": 18,
+        "y": 40,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "4s",
+      "maxDataPoints": 2000,
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (increase(wla_network_errors_total{host=~\"$host\",workload=~\"$workload\"}[1m]))",
+          "legendFormat": "errors"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (host) (increase(wla_network_drops_total{host=~\"$host\",workload=~\"$workload\"}[1m]))",
+          "legendFormat": "drops"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "spanNulls": 10000,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}
