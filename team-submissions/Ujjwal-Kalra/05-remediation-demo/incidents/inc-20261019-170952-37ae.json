@@ -1,0 +1,179 @@
+{
+  "incident_id": "inc-20261019-170952-37ae",
+  "detected_at": "2026-10-19T17:09:52",
+  "host": "redacted",
+  "platform": "Darwin 25.6.0",
+  "window_seconds": 3.0,
+  "anomaly": {
+    "score": 8.9,
+    "rule": "largest z >= 8.0 for 3 samples in a row",
+    "top_metrics": [
+      {
+        "metric": "net_tx_mbps",
+        "baseline_mean": 0.03,
+        "window_mean": 0.475,
+        "z": 8.9
+      },
+      {
+        "metric": "memory_percent",
+        "baseline_mean": 70.777,
+        "window_mean": 73.017,
+        "z": 1.1
+      },
+      {
+        "metric": "load_1m",
+        "baseline_mean": 3.034,
+        "window_mean": 3.299,
+        "z": 0.9
+      }
+    ]
+  },
+  "diagnosis": {
+    "label": "network_flood",
+    "method": "rule_on_top_metric (placeholder for the trained fault-type model)",
+    "confidence": null
+  },
+  "suspects": {
+    "by_cpu": [
+      {
+        "pid": 26303,
+        "ppid": 1,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 32.6,
+        "rss_mb": 509.9,
+        "age_s": 100914.8,
+        "parent_cmd": "",
+        "child_pids": [
+          26307,
+          26309,
+          26320,
+          26328,
+          26337,
+          26342,
+          26347,
+          26363,
+          26364,
+          26374,
+          26375,
+          26378,
+          26458,
+          26465,
+          26509,
+          29308,
+          36842,
+          73965,
+          87964,
+          87965
+        ]
+      },
+      {
+        "pid": 26328,
+        "ppid": 26303,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 19.8,
+        "rss_mb": 886.3,
+        "age_s": 100913.0,
+        "parent_cmd": "",
+        "child_pids": []
+      },
+      {
+        "pid": 26510,
+        "ppid": 26509,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 12.4,
+        "rss_mb": 344.0,
+        "age_s": 100897.8,
+        "parent_cmd": "",
+        "child_pids": [
+          26551,
+          26556
+        ]
+      }
+    ],
+    "by_memory": [
+      {
+        "pid": 26328,
+        "ppid": 26303,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 19.8,
+        "rss_mb": 886.3,
+        "age_s": 100913.0,
+        "parent_cmd": "",
+        "child_pids": []
+      },
+      {
+        "pid": 26303,
+        "ppid": 1,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 32.6,
+        "rss_mb": 509.9,
+        "age_s": 100914.8,
+        "parent_cmd": "",
+        "child_pids": [
+          26307,
+          26309,
+          26320,
+          26328,
+          26337,
+          26342,
+          26347,
+          26363,
+          26364,
+          26374,
+          26375,
+          26378,
+          26458,
+          26465,
+          26509,
+          29308,
+          36842,
+          73965,
+          87964,
+          87965
+        ]
+      },
+      {
+        "pid": 24292,
+        "ppid": 1,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 1.5,
+        "rss_mb": 475.3,
+        "age_s": 174276.6,
+        "parent_cmd": "",
+        "child_pids": [
+          24299,
+          24300,
+          24301,
+          24308,
+          24309,
+          24310,
+          24311,
+          24321,
+          24322,
+          24323,
+          24328,
+          24334,
+          24339,
+          24364,
+          24365,
+          24527,
+          24567,
+          24745,
+          26127,
+          26174
+        ]
+      }
+    ]
+  },
+  "_ground_truth": {
+    "fault_kind": "disk_fill",
+    "fault_pid": 89880,
+    "seconds_from_start_to_detection": 30.8
+  }
+}

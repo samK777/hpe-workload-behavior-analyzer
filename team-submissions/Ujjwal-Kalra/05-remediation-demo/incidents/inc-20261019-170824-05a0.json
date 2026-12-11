@@ -1,0 +1,130 @@
+{
+  "incident_id": "inc-20261019-170824-05a0",
+  "detected_at": "2026-10-19T17:08:24",
+  "host": "redacted",
+  "platform": "Darwin 25.6.0",
+  "window_seconds": 3.0,
+  "anomaly": {
+    "score": 13.7,
+    "rule": "largest z >= 8.0 for 3 samples in a row",
+    "top_metrics": [
+      {
+        "metric": "cpu_percent",
+        "baseline_mean": 9.56,
+        "window_mean": 54.283,
+        "z": 13.7
+      },
+      {
+        "metric": "disk_write_mbps",
+        "baseline_mean": 0.442,
+        "window_mean": 0.678,
+        "z": 0.2
+      },
+      {
+        "metric": "memory_percent",
+        "baseline_mean": 71.773,
+        "window_mean": 71.833,
+        "z": 0.1
+      }
+    ]
+  },
+  "diagnosis": {
+    "label": "cpu_saturation",
+    "method": "rule_on_top_metric (placeholder for the trained fault-type model)",
+    "confidence": null
+  },
+  "suspects": {
+    "by_cpu": [
+      {
+        "pid": 89703,
+        "ppid": 89700,
+        "name": "python3.13",
+        "cmd": "python3 -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=4, pip...",
+        "cpu_percent": 99.7,
+        "rss_mb": 24.3,
+        "age_s": 5.0,
+        "parent_cmd": "python3 ~/Desktop/HPE DATA/remediation_...",
+        "child_pids": []
+      },
+      {
+        "pid": 89705,
+        "ppid": 89700,
+        "name": "python3.13",
+        "cmd": "python3 -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=4, pip...",
+        "cpu_percent": 99.7,
+        "rss_mb": 24.1,
+        "age_s": 5.0,
+        "parent_cmd": "python3 ~/Desktop/HPE DATA/remediation_...",
+        "child_pids": []
+      },
+      {
+        "pid": 89706,
+        "ppid": 89700,
+        "name": "python3.13",
+        "cmd": "python3 -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=4, pip...",
+        "cpu_percent": 99.7,
+        "rss_mb": 24.2,
+        "age_s": 5.0,
+        "parent_cmd": "python3 ~/Desktop/HPE DATA/remediation_...",
+        "child_pids": []
+      }
+    ],
+    "by_memory": [
+      {
+        "pid": 26328,
+        "ppid": 26303,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 1.2,
+        "rss_mb": 892.6,
+        "age_s": 100824.8,
+        "parent_cmd": "",
+        "child_pids": []
+      },
+      {
+        "pid": 87965,
+        "ppid": 87964,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 0.8,
+        "rss_mb": 504.4,
+        "age_s": 398.6,
+        "parent_cmd": "",
+        "child_pids": [
+          89579,
+          89667,
+          89700,
+          89702,
+          89703,
+          89704,
+          89705,
+          89706,
+          89707
+        ]
+      },
+      {
+        "pid": 26459,
+        "ppid": 26458,
+        "name": "other_process (redacted)",
+        "cmd": "",
+        "cpu_percent": 1.8,
+        "rss_mb": 410.6,
+        "age_s": 100811.3,
+        "parent_cmd": "",
+        "child_pids": [
+          26506,
+          87880,
+          89508,
+          89683,
+          89701,
+          26536
+        ]
+      }
+    ]
+  },
+  "_ground_truth": {
+    "fault_kind": "cpu_hog",
+    "fault_pid": 89700,
+    "seconds_from_start_to_detection": 7.8
+  }
+}
