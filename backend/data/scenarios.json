@@ -1,0 +1,200 @@
+{
+ "rows": [
+  {
+   "scenario": "cpu_saturation",
+   "severity": "low",
+   "workload_type": "cpu_intensive",
+   "p_cpu": 0.5076895530538312,
+   "p_memory": 0.0,
+   "p_disk": 0.0,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "cpu_saturation",
+   "severity": "medium",
+   "workload_type": "cpu_intensive",
+   "p_cpu": 1.0,
+   "p_memory": 0.09405456848234936,
+   "p_disk": 0.0,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "cpu_saturation",
+   "severity": "high",
+   "workload_type": "cpu_intensive",
+   "p_cpu": 0.9134739973309348,
+   "p_memory": 0.24141920962656882,
+   "p_disk": 0.0,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "memory_pressure",
+   "severity": "low",
+   "workload_type": "memory_intensive",
+   "p_cpu": 0.05474440589675886,
+   "p_memory": 0.37484948983495,
+   "p_disk": 0.004711062295091289,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "memory_pressure",
+   "severity": "medium",
+   "workload_type": "memory_intensive",
+   "p_cpu": 0.0,
+   "p_memory": 0.7977113540316224,
+   "p_disk": 0.0,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "memory_pressure",
+   "severity": "high",
+   "workload_type": "memory_intensive",
+   "p_cpu": 0.0,
+   "p_memory": 1.0,
+   "p_disk": 0.0,
+   "p_network": 0.0026332520306416017,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "disk_io_heavy",
+   "severity": "low",
+   "workload_type": "disk_intensive",
+   "p_cpu": 0.04830864676286671,
+   "p_memory": 0.038765498989672416,
+   "p_disk": 0.9800930260648247,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "disk_io_heavy",
+   "severity": "medium",
+   "workload_type": "disk_intensive",
+   "p_cpu": 0.1271872682156629,
+   "p_memory": 0.0,
+   "p_disk": 0.8903002849996628,
+   "p_network": 0.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "disk_io_heavy",
+   "severity": "high",
+   "workload_type": "disk_intensive",
+   "p_cpu": 0.09310975025976446,
+   "p_memory": 0.12190035810239648,
+   "p_disk": 1.0,
+   "p_network": 0.005610750014580125,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "network_flood",
+   "severity": "low",
+   "workload_type": "network_intensive",
+   "p_cpu": 0.0,
+   "p_memory": 0.0,
+   "p_disk": 0.002481974654740411,
+   "p_network": 0.28039924123896465,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "network_flood",
+   "severity": "medium",
+   "workload_type": "network_intensive",
+   "p_cpu": 0.0,
+   "p_memory": 0.1355109836363863,
+   "p_disk": 0.0,
+   "p_network": 0.516824195956418,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "network_flood",
+   "severity": "high",
+   "workload_type": "network_intensive",
+   "p_cpu": 0.15468583152255014,
+   "p_memory": 0.0,
+   "p_disk": 0.0,
+   "p_network": 1.0,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "multi_resource",
+   "severity": "low",
+   "workload_type": "stress",
+   "p_cpu": 0.6373637909933688,
+   "p_memory": 0.4633428832814533,
+   "p_disk": 0.9007350765563769,
+   "p_network": 0.2763015140059579,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "multi_resource",
+   "severity": "medium",
+   "workload_type": "stress",
+   "p_cpu": 0.9272996154901445,
+   "p_memory": 0.8678710265566651,
+   "p_disk": 0.7737157806998076,
+   "p_network": 0.5169941728386723,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "multi_resource",
+   "severity": "high",
+   "workload_type": "stress",
+   "p_cpu": 0.8358088366117243,
+   "p_memory": 0.8693311020239345,
+   "p_disk": 0.7117146691182871,
+   "p_network": 0.7851309492575376,
+   "sigma": 0.06
+  },
+  {
+   "scenario": "cpu_bursts",
+   "severity": "low",
+   "workload_type": "bursty",
+   "p_cpu": 0.13739269519518738,
+   "p_memory": 0.01210018448057319,
+   "p_disk": 0.0,
+   "p_network": 0.020448755382625104,
+   "sigma": 0.15
+  },
+  {
+   "scenario": "cpu_bursts",
+   "severity": "medium",
+   "workload_type": "bursty",
+   "p_cpu": 0.46171714194452745,
+   "p_memory": 0.08456128903503077,
+   "p_disk": 0.0,
+   "p_network": 0.0,
+   "sigma": 0.15
+  },
+  {
+   "scenario": "cpu_bursts",
+   "severity": "high",
+   "workload_type": "bursty",
+   "p_cpu": 0.7777379434300967,
+   "p_memory": 0.0,
+   "p_disk": 0.0,
+   "p_network": 0.0,
+   "sigma": 0.15
+  }
+ ],
+ "meta": {
+  "healthy": {
+   "cpu": 25.374800088970186,
+   "memory": 72.01202169314898,
+   "disk": 6.14252910175895,
+   "network": 2.424226821512739
+  },
+  "worst": {
+   "cpu": 97.53889716840537,
+   "memory": 84.53263234227701,
+   "disk": 563.0913614633781,
+   "network": 6.114439731477019
+  },
+  "rows_used": 38335
+ },
+ "source": "/Users/ujjwalkalra14/Desktop/Projects/HPE DATA/ALL_MERGED_PREPROCESSED_V3.csv"
+}

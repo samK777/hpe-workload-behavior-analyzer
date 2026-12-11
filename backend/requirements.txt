@@ -1,0 +1,14 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+python-dotenv>=1.0
+psutil>=5.9
+numpy>=1.26
+pandas>=2.2
+scipy>=1.13
+scikit-learn>=1.5
+supabase>=2.6
+httpx>=0.27
+pytest>=8.0
+pyod>=2.0
+joblib>=1.4
