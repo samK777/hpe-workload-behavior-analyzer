@@ -1,23 +1,23 @@
-# Ujjwal Kalra
+# Ujjwal Kalra — team handoff
 
-My work on the HPE Workload Behaviour Analyzer, grouped by project stage. Stages 1 and 2 were done jointly by the whole team using shared scripts. Stages 3–6 are also team stages, but each member built their own method; the files here are my part.
+The HPE Workload Behaviour Analyzer is a team project by Arshita, Ashish, Avichal, Eshita, Samriddhi and Ujjwal. Every stage was a team effort: stages 1–2 were built jointly with shared scripts, and in stages 3–6 each member contributed their own method to a shared goal. This folder holds Ujjwal's contributions, with the team context for each stage.
 
 All scripts read `data/processed/ALL_MERGED_PREPROCESSED_V3.csv` unless stated otherwise. Python packages used: numpy, pandas, scipy, scikit-learn, matplotlib, reportlab, psutil, pyod, xgboost, lightgbm.
 
-| Stage | Folder | Contribution | Status |
-|---|---|---|---|
-| 1. Data collection | `01-data-collection-common/` | whole team, shared scripts | completed |
-| 2. Preprocessing and feature engineering | `02-preprocessing-common/` | whole team, shared scripts | completed |
-| 3. Workload classification (Random Forest) | `03-workload-classification/` | team stage, my individual part | completed |
-| 4. Anomaly detection (dendrogram, Isolation Forest, COPOD) | `04-anomaly-detection/` | team stage, my individual part | completed |
-| 5. Remediation demo (fault injection + incident detection) | `05-remediation-demo/` | team stage, my individual part | prototype |
-| 6. Optimization Member 2 (Bayesian optimisation + genetic algorithm) | `06-optimization-member2/` | team stage, my individual part | simulated |
+| Stage | Team contribution | Ujjwal's contribution | Folder | Status |
+|---|---|---|---|---|
+| 1. Data collection | shared scripts; every member collected data on their own machine | Mac and Windows collection runs | `01-data-collection-common/` | completed |
+| 2. Preprocessing and feature engineering | shared pipeline built by the team | part of the joint work | `02-preprocessing-common/` | completed |
+| 3. Workload classification | Random Forest (Ujjwal), XGBoost (Avichal), LightGBM (Arshita) | Random Forest and the grouped-fold leakage check | `03-workload-classification/` | completed |
+| 4. Anomaly detection | HDBSCAN (Ashish), GMM (Avichal), distance-based (Arshita/Eshita), cluster-size (Eshita), hierarchical + Isolation Forest (Samriddhi), dendrogram (Ujjwal) | dendrogram, plus Isolation Forest/COPOD comparison | `04-anomaly-detection/` | completed |
+| 5. RCA and remediation | RCA (Samriddhi) and the remediation pipeline | fault-injection and incident-detection demo | `05-remediation-demo/` | prototype |
+| 6. Optimization | Member 1 action plans (Avichal), Member 2 settings tuning (Ujjwal), Member 3 safe remediation (Samriddhi) | Member 2: Bayesian optimisation and genetic algorithm | `06-optimization-member2/` | simulated |
 
 ---
 
-## 1. Data collection — done by the whole team
+## 1. Data collection — team work
 
-These are the final collection scripts everyone ran on their own Mac or Windows machine.
+The final shared collection scripts. Each member ran them on their own Mac or Windows machine, and the seven resulting files were merged into one dataset.
 
 - `hpe_collector.py` — samples system and process metrics with psutil (system every 0.5 s, processes every 5 s); includes the Windows GPU sampler.
 - `hpe_workload_generators.py` — generates the 8 workload types at low, medium and high intensity.
@@ -27,9 +27,9 @@ These are the final collection scripts everyone ran on their own Mac or Windows 
 - `merge_eshita_gpu_files.py` — replaces Eshita's old GPU rows with the re-collected ones.
 - `merge_all_members_data.py` — merges all seven members' files into `ALL_MERGED_FINAL.csv`; GPU stays empty on Mac rows.
 
-Final fix: in the last version, `stress` at high intensity runs each part at medium, and `cpu_intensive` at high uses 1.0× the cores instead of 1.5×. This stopped the collector missing samples on Windows laptops. My Mac run was recorded just before this fix; the Windows runs used the fixed version.
+Final fix: in the last version, `stress` at high intensity runs each part at medium, and `cpu_intensive` at high uses 1.0× the cores instead of 1.5×. This stopped the collector missing samples on Windows laptops. Ujjwal's Mac run below was recorded just before this fix; the Windows runs used the fixed version.
 
-`mac-run-EXPPROD-MAC-20260905-153033/` holds my Mac collection run from 5 Sep 2026 (28 runs, 5,600 samples):
+`mac-run-EXPPROD-MAC-20260905-153033/` holds Ujjwal's Mac collection run from 5 Sep 2026 (28 runs, 5,600 samples):
 - `mac_system_metrics_all_runs.csv` — system-level metrics for all 28 runs.
 - `run_manifest.csv` — one row per run: workload, intensity, start/end time, sample count.
 
@@ -37,7 +37,9 @@ Final fix: in the last version, `stress` at high intensity runs each part at med
 python hpe_run_experiment.py --runs-per-type 4 --duration 100 --interval 0.5 --process-interval 5
 ```
 
-## 2. Preprocessing and feature engineering — done by the whole team
+## 2. Preprocessing and feature engineering — team work
+
+The shared pipeline the whole team used; every later stage reads its output.
 
 Turns `ALL_MERGED_FINAL.csv` into `ALL_MERGED_PREPROCESSED_V3.csv`: 42,923 rows, 28 → 122 columns, 34 engineered features, 216 runs.
 
@@ -49,9 +51,9 @@ Turns `ALL_MERGED_FINAL.csv` into `ALL_MERGED_PREPROCESSED_V3.csv`: 42,923 rows,
 python preprocess.py ALL_MERGED_FINAL.csv ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-## 3. Workload classification — my part: Random Forest
+## 3. Workload classification
 
-Team stage: Avichal used XGBoost and Arshita LightGBM; I built the Random Forest and the leakage check that compares all three.
+Team stage: Avichal built XGBoost and Arshita built LightGBM. Ujjwal's contribution was the Random Forest model and a leakage check that ran all three models on the same grouped folds.
 
 Model: Random Forest (300 trees, `class_weight="balanced"`) on the 54 scaled features. Missing GPU values are set to -999 at fit time.
 
@@ -71,15 +73,15 @@ Random Forest under grouped folds: accuracy 0.567 ± 0.016, macro F1 0.549 ± 0.
 - `diagnose_inflated_accuracy.py` — the 3-way leakage experiment behind the table above.
 - `replicate_avichal_gpu_test.py` — tests the -999 sentinel against Avichal's fillna(0); the difference (0.005) is within fold noise.
 - `Random_Forest_Workload_Report.pdf` — full report; made with `generate_rf_report_pdf.py`.
-- `Team_Approach_Comparison.pdf` — my approach compared with Avichal's and Arshita's on the same data; made with `generate_team_comparison_pdf.py`.
+- `Team_Approach_Comparison.pdf` — the three team approaches (Ujjwal, Avichal, Arshita) compared on the same data; made with `generate_team_comparison_pdf.py`.
 
 ```bash
 python train_classifiers_stratgroupkfold.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-## 4. Anomaly detection — my part: dendrogram, Isolation Forest, COPOD
+## 4. Anomaly detection
 
-Team stage: each member built a different detector (HDBSCAN, GMM, distance-based, cluster-size, hierarchical + Isolation Forest); mine are below.
+Team stage: each member built a different detector (see the table above), and the results are compared in `docs/anomaly-detection/`. Ujjwal's contribution was the dendrogram method, plus an Isolation Forest/COPOD comparison on the same rows.
 
 **Dendrogram (Ward hierarchical clustering)** — `dendrogram_anomaly_detection.py`
 - Data: test split (8,728 rows), 47 scaled features. GPU columns are left out because they are empty on Mac rows; packet counters are left out because they are running totals since boot.
@@ -96,9 +98,9 @@ Team stage: each member built a different detector (HDBSCAN, GMM, distance-based
 python dendrogram_anomaly_detection.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-## 5. Remediation demo — my part (prototype)
+## 5. RCA and remediation — fault-injection demo (prototype)
 
-Team stage covering RCA and remediation; my part is fault injection and incident detection.
+Team stage: Samriddhi worked on RCA, and the remediation pipeline is shared work. Ujjwal's contribution was this demo, which injects real faults and checks that they are detected and recorded as incidents.
 
 - `faults.py` — injects a real fault as its own process (`cpu_hog`, `memory_leak`, `disk_fill`). Each fault has a hard time limit and cleans up after itself.
 - `incident.py` — records a quiet baseline, watches 8 system metrics in a 3 s window, and raises an incident when the largest z-score stays at or above 8 for 3 samples in a row. Each incident is saved as JSON with the top metrics, the suspect processes and a first-guess diagnosis.
@@ -116,9 +118,9 @@ The label is a simple rule on the top metric, meant to be replaced by a trained 
 python3 incident.py --fault cpu_hog
 ```
 
-## 6. Optimization — my part: Member 2, configuration tuning (simulated)
+## 6. Optimization — Member 2, configuration tuning (simulated)
 
-Team stage with three members: Member 1 action recommendations, Member 2 settings tuning (me), Member 3 safe remediation.
+Team stage with three roles: Member 1 (Avichal) proposes the action plan, Member 2 (Ujjwal) tunes the action's settings, and Member 3 (Samriddhi) validates and applies them safely. Member 3's adapter reads Member 2's output.
 
 After RCA names the problem and an action is chosen, this finds the action's settings that recover the system fastest at the lowest cost. It compares a fixed rule, a formula rule, random search, Bayesian optimisation (Gaussian process + expected improvement) and a genetic algorithm.
 
