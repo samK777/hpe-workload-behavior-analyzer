@@ -1,72 +1,142 @@
-# One-command labelled fault test for Windows (about 40 minutes in total).
-# Run in PowerShell:
+# One-command labelled fault test for Windows (about 75 minutes). Run in PowerShell:
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
 # It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder, runs the
-# test, scores it with the team models and opens a results page. It changes no system settings.
+# test, uploads the readings, scores them with the team models and opens a results page.
+# Every network step is retried. Readings are saved as they are taken, so whatever was collected is kept and
+# uploaded even if something fails later. It changes no system settings.
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"          # makes downloads much faster in Windows PowerShell 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Branch = "ujjwal/backend"
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
-$Home2  = Join-Path $env:USERPROFILE "hpe-fault-test"
+$Work   = Join-Path $env:USERPROFILE "hpe-fault-test"
+$Desk   = [Environment]::GetFolderPath("Desktop")
+$Log    = Join-Path $Work "run_log.txt"
 
 function Say($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
-
-Say "1/4  Finding Python"
-$pyExe = $null; $pyArgs = @()
-foreach ($c in @(@("py", "-3"), @("python"))) {
-    try { $v = & $c[0] @($c | Select-Object -Skip 1) --version 2>&1
-          if ("$v" -match "Python 3\.(\d+)" -and [int]$Matches[1] -ge 9) { $pyExe = $c[0]; $pyArgs = @($c | Select-Object -Skip 1); break } } catch {}
+function Retry([string]$what, [scriptblock]$block, [int]$tries = 4) {
+    for ($i = 1; $i -le $tries; $i++) {
+        try {
+            $global:LASTEXITCODE = 0
+            & $block
+            if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
+            return
+        } catch {
+            if ($i -eq $tries) { throw "$what failed after $tries tries: $_" }
+            $wait = [Math]::Min(10 * [Math]::Pow(2, $i - 1), 120)
+            Write-Host "  $what failed ($_); retrying in $wait s" -ForegroundColor Yellow
+            Start-Sleep -Seconds $wait
+        }
+    }
 }
-if (-not $pyExe) {
-    Say "Python 3.9+ not found - installing Python 3.12 for this user (winget)"
-    winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements
-    $pyExe = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"; $pyArgs = @()
-    if (-not (Test-Path $pyExe)) { throw "Python install did not finish - install Python 3.12 from python.org, then run this again" }
-}
-Write-Host "using: $pyExe $pyArgs"
 
-Say "2/4  Downloading the test (team repo, branch $Branch)"
-New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
-$zipFile = Join-Path $Home2 "code.zip"
-Invoke-WebRequest -UseBasicParsing -Uri $Zip -OutFile $zipFile
-$src = Join-Path $Home2 "code"
-if (Test-Path $src) { Remove-Item -Recurse -Force $src }
-Expand-Archive -Path $zipFile -DestinationPath $src
-$backend = Get-ChildItem -Path $src -Directory | ForEach-Object { Join-Path $_.FullName "backend" } | Select-Object -First 1
+New-Item -ItemType Directory -Force -Path $Work | Out-Null
+try { Start-Transcript -Path $Log -Append | Out-Null } catch {}
 
-Say "3/4  Installing psutil, numpy, pandas (in $Home2\venv only)"
-$venv = Join-Path $Home2 "venv"
-if (-not (Test-Path (Join-Path $venv "Scripts\python.exe"))) {
-    & $pyExe @pyArgs -m venv $venv
-}
-$vpy = Join-Path $venv "Scripts\python.exe"
-& $vpy -m pip install --quiet --upgrade pip
-& $vpy -m pip install --quiet psutil numpy pandas
-
-Say "4/5  Running the test (about 30 minutes) - please leave the laptop alone, plugged in"
-Push-Location $backend
-try { & $vpy eval/fault_test.py run --no-score } finally { Pop-Location }
-
-$results = Join-Path $backend "eval\results"
-$csv = Get-ChildItem $results -Filter "run_win_*.csv" | Sort-Object LastWriteTime | Select-Object -Last 1
-$desk = [Environment]::GetFolderPath("Desktop")
-Copy-Item $csv.FullName (Join-Path $desk $csv.Name) -Force
-Write-Host "readings saved: $(Join-Path $desk $csv.Name)"
-
-Say "5/5  Scoring with the saved team models (installs the backend packages, trains the models: a few minutes)"
 try {
-    & $vpy -m pip install --quiet -r (Join-Path $backend "requirements.txt")
+    Say "1/6  Finding Python"
+    $pyExe = $null; $pyArgs = @()
+    # prefer versions every package has Windows wheels for; any Python 3.9+ still works for the test itself
+    foreach ($c in @(@("py", "-3.12"), @("py", "-3.11"), @("py", "-3.13"), @("py", "-3.10"), @("py", "-3"), @("python"))) {
+        try { $v = & $c[0] @($c | Select-Object -Skip 1) --version 2>&1
+              if ("$v" -match "Python 3\.(\d+)" -and [int]$Matches[1] -ge 9) { $pyExe = $c[0]; $pyArgs = @($c | Select-Object -Skip 1); break } } catch {}
+    }
+    if (-not $pyExe) {
+        Say "Python 3.9+ not found - installing Python 3.12 for this user (winget)"
+        Retry "Python install" { winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements }
+        $pyExe = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"; $pyArgs = @()
+        if (-not (Test-Path $pyExe)) { throw "Python install did not finish - install Python 3.12 from python.org, then run this again" }
+    }
+    Write-Host "using: $pyExe $pyArgs"
+
+    Say "2/6  Downloading the test (team repo, branch $Branch)"
+    $zipFile = Join-Path $Work "code.zip"
+    Retry "Download" { Invoke-WebRequest -UseBasicParsing -Uri $Zip -OutFile $zipFile -TimeoutSec 300 }
+    $src = Join-Path $Work "code"
+    if (Test-Path $src) { Remove-Item -Recurse -Force $src }
+    Expand-Archive -Path $zipFile -DestinationPath $src -Force
+    $backend = Get-ChildItem -Path $src -Directory | ForEach-Object { Join-Path $_.FullName "backend" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $backend) { throw "backend folder not found in the download" }
+
+    Say "3/6  Installing psutil, numpy, pandas (in $Work\venv only)"
+    $venv = Join-Path $Work "venv"
+    $vpy = Join-Path $venv "Scripts\python.exe"
+    if (-not (Test-Path $vpy)) { Retry "Creating the venv" { & $pyExe @pyArgs -m venv $venv } 2 }
+    Retry "pip upgrade" { & $vpy -m pip install --quiet --disable-pip-version-check --upgrade pip }
+    Retry "Installing psutil numpy pandas" { & $vpy -m pip install --quiet --disable-pip-version-check psutil numpy pandas }
+} catch {
+    Say "Setup failed before the test started: $_"
+    Write-Host "Nothing was measured. Check the internet connection and run the same command again. Log: $Log" -ForegroundColor Yellow
+    try { Stop-Transcript | Out-Null } catch {}
+    return
+}
+
+Say "4/6  Running the test (about 65 minutes, with checkpoints) - leave the laptop alone, plugged in"
+$results = Join-Path $backend "eval\results"
+$statusFile = Join-Path $results "last_status.json"
+for ($run = 1; $run -le 2; $run++) {                # if the test cannot even start, it is tried once more
+    if (Test-Path $statusFile) { Remove-Item $statusFile -Force }
+    Push-Location $backend
+    try { & $vpy eval/fault_test.py run --no-score --upload } catch { Write-Host "test stopped: $_" -ForegroundColor Yellow }
+    finally { Pop-Location }
+    if (Test-Path $statusFile) { break }
+    if ($run -eq 1) { Write-Host "  the test did not start properly; trying again in 30 s" -ForegroundColor Yellow; Start-Sleep 30 }
+}
+$status = $null
+if (Test-Path $statusFile) { $status = Get-Content $statusFile -Raw | ConvertFrom-Json }
+$csv = Get-ChildItem $results -Filter "run_win_*.csv" -ErrorAction SilentlyContinue |
+       Where-Object { $_.Name -notmatch "_round\d" } | Sort-Object LastWriteTime | Select-Object -Last 1
+if (-not $csv) {
+    Say "FAILED: no readings could be collected. Log: $Log"
+    try { Stop-Transcript | Out-Null } catch {}
+    return
+}
+$deskCsv = Join-Path $Desk $csv.Name
+Copy-Item $csv.FullName $deskCsv -Force
+
+Say "5/6  Making sure everything is uploaded"
+if (-not $status -or -not $status.all_uploaded) {
+    $again = @($csv.FullName) + @(Get-ChildItem $results -Filter "*_machine.json" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { $_.FullName })
+    Push-Location $backend
+    try { & $vpy eval/fault_test.py upload @again } catch { Write-Host "upload problem: $_" -ForegroundColor Yellow }
+    finally { Pop-Location }
+    # count it as uploaded only if this second pass said so
+    $uploadedNow = ($LASTEXITCODE -eq 0)
+} else { $uploadedNow = $true }
+
+Say "6/6  Scoring with the team models (installs the backend packages and trains the models: a few minutes)"
+$page = $null
+try {
+    Retry "Installing backend packages" { & $vpy -m pip install --quiet --disable-pip-version-check -r (Join-Path $backend "requirements.txt") }
     Push-Location $backend
     try {
-        & $vpy train_models.py
-        & $vpy eval/fault_test.py score $csv.FullName
+        Retry "Training the models" { & $vpy train_models.py } 2
+        Retry "Scoring" { & $vpy eval/fault_test.py score --no-open $csv.FullName } 2
     } finally { Pop-Location }
     $html = Get-ChildItem $results -Filter "score_*.html" | Sort-Object LastWriteTime | Select-Object -Last 1
-    $page = Join-Path $desk "fault_test_results_windows.html"
+    $page = Join-Path $Desk "fault_test_results_windows.html"
     Copy-Item $html.FullName $page -Force
-    Say "Done. Results page opened. Send back: $($csv.Name) (on the Desktop)"
-    Start-Process $page
-} catch {
-    Say "The test readings are saved, but scoring failed here: $_"
-    Say "Send back $($csv.Name) from the Desktop - it can be scored on the Mac."
-    Start-Process explorer.exe "/select,`"$(Join-Path $desk $csv.Name)`""
+    Push-Location $backend
+    try { & $vpy eval/fault_test.py upload $html.FullName } catch {} finally { Pop-Location }
+} catch { Write-Host "scoring skipped: $_ (the readings can be scored on the Mac)" -ForegroundColor Yellow }
+
+# ---------- final summary ----------
+$steps = if ($status) { "$($status.steps_done) of $($status.steps_total) steps, $($status.readings) readings" } else { "readings saved" }
+$sent = "NOT uploaded (no internet?) - send $($csv.Name) from the Desktop by hand"
+if ($uploadedNow) { $sent = "uploaded to Supabase on the second try (fault-test-results/windows)" }
+if ($status -and $status.all_uploaded) { $sent = "uploaded to Supabase (fault-test-results/windows)" }
+if ($status -and $status.complete) {
+    Write-Host "`n==================================================" -ForegroundColor Green
+    Write-Host " FINISHED SUCCESSFULLY: $steps" -ForegroundColor Green
+    Write-Host " Data: $sent" -ForegroundColor Green
+    Write-Host "==================================================" -ForegroundColor Green
+} else {
+    Write-Host "`n==================================================" -ForegroundColor Yellow
+    Write-Host " FINISHED WITH PROBLEMS: $steps" -ForegroundColor Yellow
+    if ($status) { foreach ($e in $status.errors) { Write-Host "   - $e" -ForegroundColor Yellow } }
+    Write-Host " Everything collected was kept. Data: $sent" -ForegroundColor Yellow
+    Write-Host "==================================================" -ForegroundColor Yellow
 }
+Write-Host "Copies on the Desktop: $($csv.Name)$(if ($page) { ', fault_test_results_windows.html' }). Log: $Log"
+if ($page) { Start-Process $page } else { Start-Process explorer.exe "/select,`"$deskCsv`"" }
+try { Stop-Transcript | Out-Null } catch {}

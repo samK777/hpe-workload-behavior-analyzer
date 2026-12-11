@@ -1,16 +1,25 @@
-# Labelled fault test on a Windows laptop (one command, about 40 minutes)
+# Labelled fault test on a Windows laptop: one command, nothing else (about 75 minutes)
 
 Measures how well the anomaly detectors and the classifier really do, using known faults.
-It only records readings: no dataset or model is changed, and no system setting is changed.
+It only records readings: no dataset, model or system setting is changed.
 
-1. Close heavy apps and keep the laptop plugged in.
-2. Open PowerShell and paste:
-   ```
-   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
-   ```
-3. Leave it alone. It downloads the test, installs Python if missing (for this user only), installs
-   psutil/numpy/pandas in its own folder, then runs six faults from the team's generators
-   (cpu, memory, disk, network, bursty, stress: 2 min quiet, 2 min fault, 1 min recovery each).
-4. At the end it trains the team models on that laptop (a few minutes), scores the run and opens a results page
-   (`fault_test_results_windows.html` on the Desktop). Also send back `run_win_<date>_<time>.csv` from the Desktop,
-   so it can be combined with the Mac run.
+Before: close heavy apps, plug the laptop in, keep it connected to the internet.
+
+Open PowerShell, paste this, press Enter, and leave the laptop alone:
+```
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
+```
+
+What happens by itself:
+1. Finds Python (installs Python 3.12 for this user if missing) and installs packages in `%USERPROFILE%\hpe-fault-test` only.
+2. Runs 13 steps with the team's generators, each 2 min quiet, 2 min load, 1 min recovery, with a checkpoint and
+   time left after every step:
+   round 1 at medium: cpu, memory, disk, network, bursty, stress, plus a "normal" everyday-use control;
+   round 2 at high: the same six faults in reverse order. Readings are saved every second.
+3. Uploads round 1 as soon as it ends, and everything at the end (unique names, retried up to 6 times).
+4. Trains the team models on the laptop, scores the run, uploads the results page and opens it.
+5. Ends with FINISHED SUCCESSFULLY, or FINISHED WITH PROBLEMS plus the reason for each problem.
+
+If a step fails, it is tried once more after 30 s; if it fails again, the reason is recorded, the step is skipped and
+the test goes on. If the test stops early, whatever was collected is kept (file ends in `_partial`) and uploaded.
+A log is kept in `%USERPROFILE%\hpe-fault-test\run_log.txt`.
