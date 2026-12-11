@@ -1,0 +1,4 @@
+detector,roc_auc_main_draw_seed42,roc_auc_mean_9_draws,spread_9_draws,range_9_draws,notes
+GMM (full cov),0.805,0.760,0.054,0.662-0.805,Main draw is best of the 9 for GMM
+Isolation Forest (200 trees),0.845,0.836,0.028,pending evidence,Beat GMM on all 9 draws
+COPOD (own implementation, not pyod),0.743,0.720,0.022,pending evidence,GMM beat COPOD on 7 of 9 (lost on seeds 0 and 3)

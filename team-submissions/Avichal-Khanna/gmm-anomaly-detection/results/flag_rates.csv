@@ -1,0 +1,14 @@
+group_type,group,rows,flagged_pct
+workload_type,stress,265,35.5
+workload_type,bursty,177,25.4
+workload_type,disk_intensive,367,7.6
+workload_type,cpu_intensive,183,3.3
+workload_type,gpu_intensive,92,3.3
+workload_type,network_intensive,412,3.2
+workload_type,memory_intensive,321,3.1
+workload_type,normal,183,0.5
+intensity,high,pending evidence,25.2
+intensity,medium,pending evidence,7.5
+intensity,low,pending evidence,6.4
+machine,WIN,1626,6.7
+machine,MAC,374,24.3
