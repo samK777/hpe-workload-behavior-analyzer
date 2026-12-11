@@ -1,0 +1,8 @@
+check,status,value,note
+HDBSCAN noise <= 30%,PASS,2.756098129208117,High HDBSCAN noise is not automatically treated as anomaly.
+PC1 explained variance <= 50% (no single-direction dominance),PASS,32.91046357823903,V3.2 had 88.9% - a symptom of scale explosion.
+Max |robust z| <= clip,PASS,10.0,Winsorization applied.
+Fraction of z-values clipped <= 5%,PASS,1.2499126342520328,Too high would mean the scale is still too small.
+No excluded feature in model,PASS,0.0,elapsed_seconds_scaled and intensity_encoded_scaled excluded.
+Normal workload anomaly rate <= 2%,PASS,0.6965529558849795,Primary 97.5th-percentile threshold.
+Anomalies concentrate in workload IDs,PASS,14.429530201342283,Max workload-ID anomaly rate.

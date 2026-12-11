@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "execution_mode": "simulation",
+  "current_intensity": "high",
+  "rca": {
+    "anomaly_id": "EXPPROD-WIN-20260906-113539_W-disk_intensive-r2-high_disk_intensive@2026-09-06T11:55:04.954",
+    "source": "RCA_V33_Top100_HighConfidence_Records.csv + RCA_V33_Anomaly_Feature_Attribution.csv",
+    "anomaly_score": 0.959580272760658,
+    "high_confidence": true,
+    "provisional_cause": "Memory/swap pressure pattern candidate",
+    "evidence_confidence": "Candidate only; validate temporal/context evidence",
+    "workload_type": "disk_intensive",
+    "machine": "WIN",
+    "timestamp": "2026-09-06T11:55:04.954",
+    "evidence": [
+      {
+        "id": "swap-percent",
+        "feature": "swap_percent",
+        "value": 80.5,
+        "baseline_median": 15.0,
+        "baseline_scale": 2.66868,
+        "signed_deviation": 24.54396930317609,
+        "absolute_deviation": 24.54396930317609
+      },
+      {
+        "id": "swap-used-mb",
+        "feature": "swap_used_mb",
+        "value": 6917.7,
+        "baseline_median": 1335.48,
+        "baseline_scale": 1311.522786,
+        "signed_deviation": 4.25628899443307,
+        "absolute_deviation": 4.25628899443307
+      },
+      {
+        "id": "memory-percent",
+        "feature": "memory_percent",
+        "value": 79.9,
+        "baseline_median": 73.7,
+        "baseline_scale": 9.19212,
+        "signed_deviation": 0.6744907594765952,
+        "absolute_deviation": 0.6744907594765952
+      }
+    ],
+    "metrics": {
+      "cpu_percent": 3.7,
+      "memory_percent": 79.9,
+      "swap_percent": 80.5
+    }
+  },
+  "policy": {
+    "max_cpu_percent": 100.0,
+    "max_memory_percent": 100.0,
+    "max_swap_percent": 23.00604,
+    "note": "Demo recovery envelope only: swap limit is the matched RCA baseline median plus 3 robust scales; CPU/memory use physical percentage bounds. These are not production safety limits."
+  },
+  "llm_proposal": {
+    "action": "set_synthetic_intensity",
+    "parameters": {
+      "intensity": "medium"
+    },
+    "rationale": "The high-confidence anomaly record has a provisional memory/swap-pressure candidate and swap_percent is 24.54 robust scales above its matched baseline. The RCA evidence confidence is candidate-only, so this proposal is for controlled simulation review, not a confirmed root cause.",
+    "expected_result": "Hypothesis for simulation: lowering synthetic intensity may reduce swap use; compare measured post-run metrics before claiming recovery.",
+    "rollback": "Restore the workload intensity recorded before the trial.",
+    "evidence_ids": ["swap-percent", "swap-used-mb"]
+  },
+  "candidate_outcomes": [
+    {
+      "action": "set_synthetic_intensity",
+      "parameters": {"intensity": "low"},
+      "projected_metrics": {"cpu_percent": 3.7, "memory_percent": 70.0, "swap_percent": 18.0},
+      "throughput_proxy": 50.0,
+      "outcome_source": "illustrative_assumption"
+    },
+    {
+      "action": "set_synthetic_intensity",
+      "parameters": {"intensity": "medium"},
+      "projected_metrics": {"cpu_percent": 3.7, "memory_percent": 76.0, "swap_percent": 30.0},
+      "throughput_proxy": 75.0,
+      "outcome_source": "illustrative_assumption"
+    },
+    {
+      "action": "set_synthetic_intensity",
+      "parameters": {"intensity": "high"},
+      "projected_metrics": {"cpu_percent": 3.7, "memory_percent": 79.9, "swap_percent": 80.5},
+      "throughput_proxy": 100.0,
+      "outcome_source": "illustrative_assumption"
+    }
+  ]
+}

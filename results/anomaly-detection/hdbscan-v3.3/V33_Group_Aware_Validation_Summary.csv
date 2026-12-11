@@ -1,0 +1,2 @@
+workload_id_count,mean_group_anomaly_rate_pct,median_group_anomaly_rate_pct,std_group_anomaly_rate_pct,min_group_anomaly_rate_pct,max_group_anomaly_rate_pct,groups_with_zero_anomalies,groups_above_5pct,groups_above_10pct,groups_above_20pct
+85,2.414317338022827,1.3333333333333335,3.0351934780156156,0.0,14.429530201342283,9,12,4,0
