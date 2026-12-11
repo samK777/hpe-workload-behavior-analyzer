@@ -122,7 +122,7 @@ try {
 
 # ---------- final summary ----------
 $steps = if ($status) { "$($status.steps_done) of $($status.steps_total) steps, $($status.readings) readings" } else { "readings saved" }
-$sent = "NOT uploaded (no internet?) - send $($csv.Name) from the Desktop by hand"
+$sent = "NOT uploaded (reason shown above) - send $($csv.Name) from the Desktop by hand"
 if ($uploadedNow) { $sent = "uploaded to Supabase on the second try (fault-test-results/windows)" }
 if ($status -and $status.all_uploaded) { $sent = "uploaded to Supabase (fault-test-results/windows)" }
 if ($status -and $status.complete) {
@@ -138,5 +138,5 @@ if ($status -and $status.complete) {
     Write-Host "==================================================" -ForegroundColor Yellow
 }
 Write-Host "Copies on the Desktop: $($csv.Name)$(if ($page) { ', fault_test_results_windows.html' }). Log: $Log"
-if ($page) { Start-Process $page } else { Start-Process explorer.exe "/select,`"$deskCsv`"" }
+try { if ($page) { Start-Process $page } else { Start-Process explorer.exe "/select,`"$deskCsv`"" } } catch {}
 try { Stop-Transcript | Out-Null } catch {}
