@@ -146,11 +146,48 @@ def score(files):
                               "said_during_quiet": sub[sub.label == 0].rf_says.value_counts().head(4).to_dict()}
         report[name] = r
     RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / f"score_{datetime.now():%Y%m%d_%H%M%S}.json"
+    stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
+    out = RESULTS / f"score_{stamp}.json"
     out.write_text(json.dumps(report, indent=1, default=str))
+    html = RESULTS / f"score_{stamp}.html"
+    html.write_text(_html(report), encoding="utf-8")
     print(json.dumps(report["all"], indent=1, default=str))
-    print(f"saved {out}")
-    return report
+    print(f"saved {out}\nsaved {html}")
+    return report, html
+
+
+def _html(report):
+    """one readable page: a table per machine group, plus what the classifier said"""
+    names = {"iforest": "Isolation Forest (Ujjwal)", "copod": "COPOD (Ujjwal)", "gmm": "GMM (Avichal)"}
+    pct = lambda v: "-" if v is None else f"{100 * v:.0f}%"
+    caught = lambda v: ", ".join(k.replace("_intensive", "") + ": " + pct(x) for k, x in v["recall_by_fault"].items())
+    parts = [f"<h1>Labelled fault test</h1><p>Machines: {', '.join(report['machines'])} &middot; "
+             f"{report['steady_readings']} readings scored (the {report['transition_s_excluded']} s after each change "
+             f"are left out). Nothing was trained on these readings.</p>"]
+    for group in ["all"] + report["machines"]:
+        r = report.get(group)
+        if not r or (group != "all" and len(report["machines"]) == 1):
+            continue
+        rows = "".join(
+            f"<tr><td>{names[d]}</td><td>{pct(v['precision'])}</td><td>{pct(v['recall'])}</td><td>{pct(v['f1'])}</td>"
+            f"<td>{v['roc_auc']}</td><td>{v['false_alarms_per_hour']}</td>"
+            f"<td>{caught(v)}</td></tr>"
+            for d, v in r.items() if d in names)
+        rf = r["random_forest"]
+        by = ", ".join(f"{k}: {pct(x)}" for k, x in rf["accuracy_by_fault"].items())
+        quiet = ", ".join(f"{k} ({n})" for k, n in rf["said_during_quiet"].items())
+        parts.append(
+            f"<h2>{'All machines' if group == 'all' else group}</h2>"
+            "<table><tr><th>Detector</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC-AUC</th>"
+            f"<th>False alarms / hour</th><th>Caught, by fault</th></tr>{rows}</table>"
+            f"<p><b>Random Forest named the fault correctly {pct(rf['accuracy_during_faults'])} of the time</b> ({by}).<br>"
+            f"While the machine was quiet it said: {quiet}.</p>")
+    parts.append("<p class=n>Precision: when it raised an alarm, how often something was really running. Recall: how much "
+                 "of the fault time it caught. False alarms / hour: alarms while nothing was running.</p>")
+    css = ("body{font-family:Segoe UI,Helvetica,sans-serif;max-width:980px;margin:32px auto;padding:0 16px;color:#222}"
+           "table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #ddd;padding:6px 8px;"
+           "text-align:left;font-size:14px}th{background:#f3f3f3}.n{color:#666;font-size:13px}")
+    return f"<!DOCTYPE html><html><head><meta charset=utf-8><title>Fault test</title><style>{css}</style></head><body>{''.join(parts)}</body></html>"
 
 
 if __name__ == "__main__":
@@ -165,6 +202,8 @@ if __name__ == "__main__":
     if a.cmd == "run":
         path = _collect(a.quick)
         if not a.no_score:
-            score([path])
+            import webbrowser
+            webbrowser.open(score([path])[1].resolve().as_uri())          # results page opens by itself
     else:
-        score(a.files)
+        import webbrowser
+        webbrowser.open(score(a.files)[1].resolve().as_uri())

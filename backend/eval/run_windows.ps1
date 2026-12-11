@@ -1,8 +1,8 @@
-# One-command labelled fault test for Windows (about 35 minutes in total).
+# One-command labelled fault test for Windows (about 40 minutes in total).
 # Run in PowerShell:
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
-# It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder,
-# runs the test, and opens the folder with the result file to send back. It changes no system settings.
+# It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder, runs the
+# test, scores it with the team models and opens a results page. It changes no system settings.
 $ErrorActionPreference = "Stop"
 $Branch = "ujjwal/backend"
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
@@ -42,13 +42,31 @@ $vpy = Join-Path $venv "Scripts\python.exe"
 & $vpy -m pip install --quiet --upgrade pip
 & $vpy -m pip install --quiet psutil numpy pandas
 
-Say "4/4  Running the test (about 30 minutes) - please leave the laptop alone, plugged in"
+Say "4/5  Running the test (about 30 minutes) - please leave the laptop alone, plugged in"
 Push-Location $backend
 try { & $vpy eval/fault_test.py run --no-score } finally { Pop-Location }
 
 $results = Join-Path $backend "eval\results"
 $csv = Get-ChildItem $results -Filter "run_win_*.csv" | Sort-Object LastWriteTime | Select-Object -Last 1
-$out = Join-Path $env:USERPROFILE "Desktop\$($csv.Name)"
-Copy-Item $csv.FullName $out -Force
-Say "Done. Send this file back: $out"
-Start-Process explorer.exe "/select,`"$out`""
+$desk = [Environment]::GetFolderPath("Desktop")
+Copy-Item $csv.FullName (Join-Path $desk $csv.Name) -Force
+Write-Host "readings saved: $(Join-Path $desk $csv.Name)"
+
+Say "5/5  Scoring with the saved team models (installs the backend packages, trains the models: a few minutes)"
+try {
+    & $vpy -m pip install --quiet -r (Join-Path $backend "requirements.txt")
+    Push-Location $backend
+    try {
+        & $vpy train_models.py
+        & $vpy eval/fault_test.py score $csv.FullName
+    } finally { Pop-Location }
+    $html = Get-ChildItem $results -Filter "score_*.html" | Sort-Object LastWriteTime | Select-Object -Last 1
+    $page = Join-Path $desk "fault_test_results_windows.html"
+    Copy-Item $html.FullName $page -Force
+    Say "Done. Results page opened. Send back: $($csv.Name) (on the Desktop)"
+    Start-Process $page
+} catch {
+    Say "The test readings are saved, but scoring failed here: $_"
+    Say "Send back $($csv.Name) from the Desktop - it can be scored on the Mac."
+    Start-Process explorer.exe "/select,`"$(Join-Path $desk $csv.Name)`""
+}
