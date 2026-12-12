@@ -11,6 +11,10 @@
                           looks bursty in a 20 s window, so CPU that rose once and stayed high 10 s is cpu_intensive
   3. Which fix?           scenario = the optimiser's own SCEN_MAP read backwards, only when stage 1 raised an alarm
 
+On Windows, stages 1 and 2 come from one model trained on real fault tests from several laptops, which compares each
+laptop with its own usual level (services/windows_model.py); the CPU stress check and the 6-of-10 rule stay the same.
+The models above, trained on the V3 dataset, are used on macOS and Linux and if the Windows model is missing.
+
 COPOD, GMM and the Isolation Forest fit on all rows still run and are reported, but cannot raise an alarm: on the
 Windows test they scored faults as less unusual than a quiet laptop.
 Severity is not predicted: matching readings to the dataset's severities was right only 38% of the time."""
@@ -22,11 +26,11 @@ import pandas as pd
 
 from .. import config
 from ..core import member2_config_optimizer as m2
-from . import features, telemetry
+from . import features, telemetry, windows_model
 
 WORKLOAD_TO_SCENARIO = {wl: sc for sc, wl in m2.SCEN_MAP.items()}
 FILES = {"rf": "random_forest.pkl", "rf_history": "random_forest_history.pkl", "iso_normal": "isolation_forest_normal.pkl", "iso": "isolation_forest.pkl",
-         "copod": "copod.pkl", "gmm": "gmm.pkl"}
+         "copod": "copod.pkl", "gmm": "gmm.pkl", "windows": windows_model.FILE}
 REQUIRED = ["rf", "rf_history", "iso_normal", "iso", "copod"]
 CPU_MEAN_S = 3                  # samples (1 per second) averaged for the CPU stress check
 CPU_HIGH, CPU_HELD_S = 60.0, 10      # "stayed high": at least 60% for 10 s
@@ -35,7 +39,9 @@ _models = None
 
 
 BLIND_SPOTS = {"MAC": ["memory pressure: a quiet Mac and a loaded one look the same to the models"],
-               "WIN": ["network load inside the same machine: Windows does not count that traffic"]}   # from the fault test
+               "WIN": ["network load inside the same machine: Windows does not count that traffic",
+                       "GPU load: the Windows fault test has none, so it cannot be named",
+                       "high memory that has lasted more than about 15 minutes: it starts to count as usual"]}   # from the fault test
 
 
 def load():
@@ -66,14 +72,20 @@ def _just_started(cpu, window):
     return out
 
 
-def stages(raw, X, machine):
-    """stages 1 and 2 for every row. raw: collector rows, one per second, oldest first; X: their live features"""
+def uses_windows_model(machine, usual):
+    return machine == "WIN" and usual is not None and load()["windows"] is not None
+
+
+def stages(raw, X, machine, usual=None):
+    """stages 1 and 2 for every row. raw: collector rows, one per second, oldest first; X: their live features;
+    usual: windows_model.usual_level of the same rows, needed for the Windows model"""
     m, meta = load(), features.meta()
+    if uses_windows_model(machine, usual):
+        return _stages_windows(raw, X, usual)
     proba = m["rf"].predict_proba(X)
     labels = np.array([meta["labels"][int(c)] for c in m["rf"].classes_])
     says = labels[proba.argmax(1)]
-    cpu = pd.to_numeric(raw["cpu_percent"], errors="coerce").reset_index(drop=True)
-    cpu_stress = np.array([telemetry.scale(c, 0, 0, 1)["cpu"] for c in cpu.rolling(CPU_MEAN_S, min_periods=1).mean().fillna(0)])
+    cpu, cpu_stress = _cpu(raw)
     iso = -m["iso_normal"].score_samples(X)
     trusted = ["disk_intensive", "stress"] + ([] if machine == "MAC" else ["memory_intensive"])
     out = pd.DataFrame({
@@ -87,6 +99,32 @@ def stages(raw, X, machine):
         m["rf_history"].predict_proba(features.history(X, h["window"], meta["sentinel"])).argmax(1)]
     name = np.where(out.by_random_forest, says, long)
     out["history_rf_says"] = long
+    return _name(out, name, cpu, h["window"]), proba, labels
+
+
+def _cpu(raw):
+    cpu = pd.to_numeric(raw["cpu_percent"], errors="coerce").reset_index(drop=True)
+    return cpu, np.array([telemetry.scale(c, 0, 0, 1)["cpu"] for c in cpu.rolling(CPU_MEAN_S, min_periods=1).mean().fillna(0)])
+
+
+def _stages_windows(raw, X, usual):
+    m, meta = load(), features.meta()
+    proba = m["windows"].predict_proba(windows_model.build(raw, usual))
+    labels = np.array([str(c) for c in m["windows"].classes_])
+    says = labels[proba.argmax(1)]
+    cpu, cpu_stress = _cpu(raw)
+    iso = -m["iso_normal"].score_samples(X)
+    out = pd.DataFrame({
+        "iso_normal": iso, "by_isolation_forest": iso > meta["isolation_forest_normal"]["threshold"],       # reported only
+        "by_windows_model": says != "normal", "by_cpu_stress": cpu_stress >= config.THETA,
+        "cpu_stress": cpu_stress, "rf_says": says, "history_rf_says": says})
+    out["alarm_now"] = out.by_windows_model | out.by_cpu_stress
+    out["alarm"] = out.alarm_now.astype(int).rolling(ALARM_N, min_periods=1).sum() >= ALARM_K
+    return _name(out, says, cpu, max(windows_model.WINDOWS_S)), proba, labels
+
+
+def _name(out, name, cpu, window):
+    """stage 2: one name per second from the names of the alarming seconds"""
     out["named_now"] = name
     final = []
     for i in range(len(out)):                        # while alarming: the most common name over the alarming seconds
@@ -94,24 +132,26 @@ def stages(raw, X, machine):
         names = [n for n, a in zip(name[w], out.alarm_now.values[w]) if a and n != "normal"] if out.alarm.values[i] else []
         final.append(max(sorted(set(names)), key=names.count) if names else name[i])
     final = np.array(final, dtype=object)
-    final[(final == "bursty") & _just_started(cpu, h["window"])] = "cpu_intensive"
+    final[(final == "bursty") & _just_started(cpu, window)] = "cpu_intensive"
     final[out.alarm.values & (final == "normal")] = "unknown"              # something is wrong, but no model can name it
     out["workload_type"] = final
-    return out, proba, labels
+    return out
 
 
-def diagnose(raw, X, machine=None):
+def diagnose(raw, X, machine=None, usual=None):
     """diagnosis of the newest row"""
     if not ready():
         raise RuntimeError("models not trained yet: run train_models.py")
     m, meta = load(), features.meta()
     machine = machine or this_machine()
-    st, proba, labels = stages(raw, X, machine)
+    win = uses_windows_model(machine, usual)
+    st, proba, labels = stages(raw, X, machine, usual) if win else stages(raw, X, machine)
     s, p, x = st.iloc[-1], proba[-1], X.iloc[[-1]]
     order = p.argsort()[::-1]
     alarm, window = bool(s.alarm), st.tail(ALARM_N)
-    reasons = [n for n, c in [("isolation_forest", "by_isolation_forest"), ("random_forest", "by_random_forest"),
-                              ("cpu_stress", "by_cpu_stress")] if alarm and window[c].any()]
+    can_alarm = [("windows_model", "by_windows_model")] if win else [("isolation_forest", "by_isolation_forest"),
+                                                                     ("random_forest", "by_random_forest")]
+    reasons = [n for n, c in can_alarm + [("cpu_stress", "by_cpu_stress")] if alarm and window[c].any()]
     cop = float(m["copod"].decision_function(x)[0])
     others = {"isolation_forest_all_rows": {"flag": bool(m["iso"].predict(x)[0] == -1),
                                             "score": round(float(-m["iso"].score_samples(x)[0]), 4)},
@@ -123,7 +163,7 @@ def diagnose(raw, X, machine=None):
         score = float(-m["gmm"].score_samples(x[g["features"]].values)[0])
         others["gmm"] = {"flag": score > g["threshold"], "score": round(score, 4), "threshold": round(g["threshold"], 4)}
     cv = meta["random_forest"]["cv_groupkfold3"]["live"]
-    return {
+    out = {
         "problem": alarm, "alarm_raised_by": reasons, "alarming_seconds": f"{int(window.alarm_now.sum())} of {len(window)}",
         "workload_type": s.workload_type if alarm else "normal", "classifier_said": {"last_5s": s.rf_says, "last_20s": s.history_rf_says}, "confidence": round(float(p[order[0]]), 4),
         "probabilities": {labels[i]: round(float(p[i]), 4) for i in order},
@@ -140,11 +180,20 @@ def diagnose(raw, X, machine=None):
                    "pending": ["XGBoost (Avichal)", "LightGBM (Arshita)", "KMeans (Arshita)", "HDBSCAN (Ashish)", "Eshita's anomaly model"]},
         "simulated": False,
     }
+    if win:
+        w = meta["windows_model"]
+        out["usual_level"] = {c: round(float(usual[c].iloc[-1]), 1) for c in ("cpu_percent", "memory_percent")}
+        out["anomaly"]["note"] = "shown for comparison: on Windows the Windows model raises the alarm"
+        out["models"] |= {"classifier": f"Random Forest trained on {len(w['laptops'])} Windows laptops (Ujjwal)",
+                          "alarm": "the same Random Forest, and measured CPU stress",
+                          "classifier_cv_accuracy": w["new_laptop"]["accuracy_mean"],
+                          "classifier_cv_macro_f1": w["new_laptop"]["macro_f1_mean"]}
+    return out
 
 
 def diagnose_live():
-    raw, X = features.recent(min_samples=ALARM_N)
-    out = diagnose(raw, X)
+    raw, X, usual = features.recent(min_samples=ALARM_N)
+    out = diagnose(raw, X, usual=usual)
     last = raw.iloc[-1].to_dict()
     out["reading"] = {k: last.get(k) for k in ["timestamp", "cpu_percent", "memory_percent", "disk_read_mbps",
                                                "disk_write_mbps", "network_rx_mbps", "network_tx_mbps", "load_1m"]}

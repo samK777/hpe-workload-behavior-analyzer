@@ -1,6 +1,7 @@
 """Auto-watch: samples live telemetry in the background and opens an incident when something looks wrong for
 WATCH_CONFIRM samples in a row. "Wrong" = the staged diagnosis raised an alarm (services/diagnosis.py) or the worst
-measured stress is above THETA (0.30, Member 2), which also covers network load and works without trained models.
+measured stress is above THETA (0.30, Member 2), which also covers network load and works without trained models
+(except memory on Windows, which the Windows model judges against the laptop's own usual level).
 The incident carries the diagnosis when there is one, else it stays "pending". It never guesses a severity."""
 import threading
 import time
@@ -9,7 +10,7 @@ from .. import config
 from ..db import now, store
 from . import diagnosis, telemetry
 
-DETECTED_BY = "staged diagnosis (Isolation Forest on normal rows, Random Forest, CPU stress) or measured stress above THETA (0.30)"
+DETECTED_BY = "staged diagnosis (services/diagnosis.py) or measured stress above THETA (0.30)"
 RESOURCES = ["cpu", "memory", "disk", "network"]
 
 
@@ -50,6 +51,8 @@ class Watcher:
                 pass                                # still collecting the first samples
         stress = telemetry.stress(snap)
         above = [r for r in RESOURCES if stress[r] >= config.THETA]
+        if live and "usual_level" in live and "memory" in above:
+            above.remove("memory")                  # some laptops always sit at 80%: the Windows model judges memory instead
         wrong = bool(above) or bool(live and live["problem"])
         self.streak = self.streak + 1 if wrong else 0
         self.last = {"at": now(), "stress": stress, "above_theta": above, "streak": self.streak,

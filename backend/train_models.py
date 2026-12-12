@@ -2,6 +2,7 @@
   - Random Forest   : train_classifiers_groupkfold.py  (300 trees, class_weight=balanced, random_state=42, -999 sentinel)
   - Isolation Forest: anomaly_detection_iforest_copod.py (300 trees, contamination 0.10, max_samples 0.8, random_state 42)
   - Random Forest with history: same model, plus mean/std/max of each input over the last 20 s, min_samples_leaf 5
+  - Windows model   : Random Forest on real fault tests from Windows laptops, see app/services/windows_model.py
   - COPOD           : anomaly_detection_iforest_copod.py (contamination 0.10)
   - Isolation Forest, normal rows only: same settings, but fit on workload_type == normal and cut at the 99th percentile
     of those rows. This is the one /diagnose uses as an alarm: 87% of V3 is load runs, so the version fit on all rows
@@ -39,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from app import config                                   # noqa: E402
 from app.core import preprocess as pp                    # noqa: E402
 from app.services.features import history                # noqa: E402
+from app.services import windows_model                   # noqa: E402
 from app.core import gmm_anomaly_detection as gmm_av     # noqa: E402  Avichal's script, unchanged
 
 OUT = Path(__file__).parent / "models"
@@ -104,6 +106,22 @@ def train_gmm(df, live):
             "source": "gmm_anomaly_detection.py (Avichal; reconstructed script, see his README_CODE.md)"}
 
 
+def train_windows():
+    """scored on each laptop by a model that never saw it, then fit on all of them"""
+    runs = {k: windows_model.prepare(d) for k, d in windows_model.laptops().items()}
+    accs, f1s = [], []
+    for name, (X, y, use) in runs.items():
+        p = windows_model.fit([r for k, r in runs.items() if k != name]).predict(X[use])
+        accs.append(float(accuracy_score(y[use], p)))
+        f1s.append(float(precision_recall_fscore_support(y[use], p, average="macro", zero_division=0)[2]))
+    joblib.dump(windows_model.fit(list(runs.values())), OUT / windows_model.FILE, compress=3)
+    print(f"Windows model: {len(runs)} laptops, on a laptop it never saw: accuracy {np.mean(accs):.4f}, macro F1 {np.mean(f1s):.4f}")
+    return {"laptops": list(runs), "params": windows_model.PARAMS, "usual_level_s": windows_model.USUAL_S,
+            "new_laptop": {"accuracy_mean": round(float(np.mean(accs)), 4), "macro_f1_mean": round(float(np.mean(f1s)), 4),
+                           "accuracy_by_laptop": dict(zip(runs, [round(a, 4) for a in accs])),
+                           "note": "per second, each laptop scored by a model trained on the others"}}
+
+
 def main():
     t0 = time.time()
     df = pd.read_csv(config.V3_CSV, low_memory=False)
@@ -159,6 +177,7 @@ def main():
     print("anomaly (fit on all rows, live features):", json.dumps(anomaly))
 
     gmm_meta = train_gmm(df, live)
+    win_meta = train_windows()
 
     meta = {
         "created_at": datetime.now(timezone.utc).isoformat(), "seconds": round(time.time() - t0, 1),
@@ -170,7 +189,7 @@ def main():
         "random_forest": {"params": {"n_estimators": 300, "class_weight": "balanced", "random_state": 42},
                           "cv_groupkfold3": cv, "trained_on": "all rows, live features",
                           "source": "train_classifiers_groupkfold.py (Ujjwal)"},
-        "gmm": gmm_meta,
+        "gmm": gmm_meta, "windows_model": win_meta,
         "random_forest_history": {"window": HISTORY_S, "min_samples_leaf": HISTORY_LEAF, "cv_groupkfold3": cv["history"],
                                   "inputs": "live features + mean, std and max of each over the last 20 s"},
         "isolation_forest_normal": {"threshold": iso_n_threshold, "quantile": NORMAL_QUANTILE, "rows": int(len(X_normal)),
