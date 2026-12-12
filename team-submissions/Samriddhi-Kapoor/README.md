@@ -1,29 +1,18 @@
-# Samriddhi Kapoor — team submissions
+# Samriddhi Kapoor — team submission
 
-This folder contains copies of my submitted workstreams so they are visible together in the same per-person layout used by the team. Canonical versions remain in the project source, documentation, and results folders.
+## Assigned workstream: AI optimization Member 3
 
-## 01 — Hierarchical Clustering + Isolation Forest
+The December team handoff assigns me Member 3: an LLM-based remediation planning layer and constrained optimization/safety validation. The submitted package is in [`03-optimization-member-3/`](03-optimization-member-3/). It includes the safe-remediation prototype, validation adapters, examples, and bounded synthetic trial records.
 
-- `code/` contains the supplied Isolation Forest and hierarchical + Isolation Forest scripts.
-- `evidence/` contains the experiment report.
-- Shared input dataset: [processed V3 dataset](../../data/processed/ALL_MERGED_PREPROCESSED_V3.csv).
+### Status and limits
 
-## 02 — Root-cause analysis
+- Prototype and bounded synthetic resource-use trial.
+- No LLM provider was called and no production/HPE workload was changed.
+- The trial did not establish service recovery or remediation effectiveness.
+- The package includes cross-member adapters and shared review materials; individual authorship for each file should be confirmed before claiming it.
 
-- `v3.3/` contains the supplied feature-attribution, cohort, candidate-cause, anomaly-episode, and high-confidence output tables and the RCA README.
-- Canonical outputs: [results/root-cause-analysis/v3.3](../../results/root-cause-analysis/v3.3).
-- The RCA generation script and full 126-column labeled input were not included in the provided files, so full reproduction remains pending.
+## Workstreams not completed by me
 
-## 03 — Optimization Member 3
+The November assignment guide also lists Hierarchical Clustering + Isolation Forest and RCA under my name. I did not complete those workstreams. Their project artifacts remain in the canonical anomaly-detection and RCA folders, but should not be attributed to me as completed work. Please reassign or mark them pending in the team tracker.
 
-- `safe-remediation-prototype/` contains the structured-plan prototype, recommendation review adapters, trial controller, safety checks, examples, and trial records.
-- `evidence/` contains the optimization proposal and team handoff.
-- Status: prototype and bounded synthetic resource-use trial. No LLM provider was called and no production workload was changed.
-
-## Canonical documentation
-
-- [Team contribution map](../../docs/team-contributions.md)
-- [Architecture](../../docs/architecture.md)
-- [Optimization status](../../docs/optimization/README.md)
-
-Keep these copies aligned with the canonical versions when reviewed changes are merged. The large shared dataset is linked, not duplicated.
+See the [team contribution map](../../docs/team-contributions.md) and [optimization status](../../docs/optimization/README.md).

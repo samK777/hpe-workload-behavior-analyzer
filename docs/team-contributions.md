@@ -9,7 +9,7 @@ This file records documented workstreams and evidence. Confirm each person's exa
 | Arshita | Distance-based method in November assignment guide | Report supplied. Earlier September 30 chat names Eshita for distance-based work; confirm owner before final attribution. Source script not supplied. |
 | Eshita | Cluster-size method and Grafana in November assignment guide; shared collection | Cluster-size report supplied. Earlier chat conflicts on distance-based ownership. Grafana screenshot/dashboard export not supplied. |
 | Ujjwal Kalra | Dendrogram method and Grafana; optimization Member 2 in December handoff | Final collection and preprocessing scripts (team work), Random Forest classification, dendrogram and Isolation Forest/COPOD anomaly detection, remediation demo, and Member 2 optimizer with full trial log (simulated) in `team-submissions/Ujjwal-Kalra/`. |
-| Samriddhi Kapoor | Hierarchical + Isolation Forest; RCA and documentation integration; optimization Member 3 | Method script/report, RCA outputs, and Member 3 prototype/trial artifacts are included. |
+| Samriddhi Kapoor | AI optimization Member 3: LLM-based remediation planning and constrained optimization/safety validation (December handoff). | Prototype and bounded synthetic trial package is included. Samriddhi confirms she did not complete the Hierarchical + Isolation Forest or RCA workstreams listed under her name in the November guide; do not credit those artifacts to her as completed work. |
 
 ## Shared work
 
