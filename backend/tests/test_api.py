@@ -348,3 +348,66 @@ def test_network_fault_reports_too_little_traffic(monkeypatch):
         ft.network_intensive_real(2)
     with pytest.raises(RuntimeError, match="no internet"):
         ft._network_ready()
+
+
+# ---- the Windows model (app/services/windows_model.py) ----
+from app.services import windows_model as _wm
+
+_needs_windows = pytest.mark.skipif(not (_diag.ready() and _diag.load()["windows"]), reason="run train_models.py first")
+
+
+def _windows_run(laptop="windows_laptop_2"):
+    """a recorded laptop with the columns the V3-style features need"""
+    from app.core import preprocess as _pp
+    raw = _wm.laptops()[laptop]
+    return raw.reindex(columns=list(dict.fromkeys([*raw.columns, *_pp.NUMERIC_FEATURE_COLS])))
+
+
+def test_usual_level_and_inputs_use_only_the_past():
+    raw = _windows_run().head(300)
+    later = raw.copy()
+    later.loc[200:, _wm.LEVELS + _wm.RATES] = 99.0
+    assert _wm.usual_level(raw)[:200].equals(_wm.usual_level(later)[:200])
+    assert _wm.build(raw, _wm.usual_level(raw))[:200].equals(_wm.build(later, _wm.usual_level(later))[:200])
+
+
+def test_network_steps_without_visible_traffic_are_not_trained_on():
+    for name, seen in [("windows_laptop_1", False), ("windows_laptop_2", True)]:      # laptop 1 ran the old in-laptop step
+        _, y, use = _wm.prepare(_wm.laptops()[name])
+        assert bool((y[use] == "network_intensive").any()) is seen
+
+
+@_needs_windows
+def test_high_but_usual_memory_is_not_a_problem():
+    """the same quiet readings with memory 25 points higher all the time must give the same answer"""
+    raw = _windows_run()
+    raw = raw[raw.phase == "control"].reset_index(drop=True)
+    full = raw.assign(memory_percent=raw.memory_percent + 25)
+    for r in (raw, full):
+        st, _, _ = _diag.stages(r, _feat.build(r), "WIN", _wm.usual_level(r))
+        assert not st.alarm.any(), r.memory_percent.mean()
+
+
+@_needs_windows
+def test_windows_diagnosis_end_to_end():
+    raw = _windows_run()
+    step = raw[(raw.fault == "network_intensive") & (raw.phase == "fault") & (raw.intensity == "high")]
+    r = raw.loc[: step.index[60]]
+    usual, X = _wm.usual_level(r), _feat.build(r)
+    out = _diag.diagnose(r.tail(60).reset_index(drop=True), X.tail(60).reset_index(drop=True), "WIN",
+                         usual.tail(60).reset_index(drop=True))
+    assert out["problem"] and out["workload_type"] == "network_intensive" and out["scenario"] == "network_flood"
+    assert out["alarm_raised_by"] == ["windows_model"] and 0 < out["usual_level"]["memory_percent"] < 100
+    old = _diag.diagnose(r.tail(60).reset_index(drop=True), X.tail(60).reset_index(drop=True), "MAC", usual.tail(60))
+    assert "usual_level" not in old                                    # macOS keeps the V3 models
+
+
+def test_watcher_leaves_memory_to_the_windows_model(monkeypatch):
+    from app.services import telemetry, watcher as w_mod
+    monkeypatch.setattr(telemetry, "snapshot", lambda *a, **k: _snap(mem=84))
+    monkeypatch.setattr(w_mod.diagnosis, "ready", lambda: True)
+    live = {"problem": False, "alarm_raised_by": [], "usual_level": {"memory_percent": 82.0}}
+    monkeypatch.setattr(w_mod.diagnosis, "diagnose_live", lambda: live)
+    assert w_mod.Watcher().check()["above_theta"] == []
+    del live["usual_level"]                                            # without the Windows model: as before
+    assert w_mod.Watcher().check()["above_theta"] == ["memory"]

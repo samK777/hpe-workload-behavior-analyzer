@@ -13,10 +13,11 @@ import pandas as pd
 
 from .. import config
 from ..core import hpe_collector, preprocess
+from . import windows_model
 
 MODELS_DIR = config.BACKEND_DIR / "models"
 META_PATH = MODELS_DIR / "model_meta.json"
-HISTORY = 30                                   # samples kept (30 s)
+HISTORY = windows_model.USUAL_S                # samples kept (30 min, to know what is usual for this machine)
 
 
 class _Rows:
@@ -113,8 +114,8 @@ def history(X, window, sentinel, groups=None):
     return pd.concat(parts, axis=1).fillna(sentinel)
 
 
-def recent(min_samples=None):
-    """(raw rows, live features) for the samples in the buffer, once a full rolling window has been collected"""
+def recent(min_samples=None, keep=60):
+    """(raw rows, live features, usual level) for the newest `keep` samples, once a full rolling window has been collected"""
     m = meta()
     if m is None:
         raise RuntimeError("models not trained yet: run train_models.py")
@@ -122,4 +123,6 @@ def recent(min_samples=None):
     need = min_samples or m["rolling_window"]
     if len(raw) < need:
         raise RuntimeError(f"collecting live samples: {len(raw)} of {need}")
-    return raw, build(raw, m)
+    usual = windows_model.usual_level(raw).tail(keep).reset_index(drop=True)
+    raw = raw.tail(keep).reset_index(drop=True)
+    return raw, build(raw, m), usual

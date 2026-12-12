@@ -398,6 +398,25 @@ def fetch():
     return got
 
 
+def _trained_on(raw):
+    from app.services import windows_model
+    return any(len(d) == len(raw) and np.allclose(d.cpu_percent, raw.cpu_percent) for d in windows_model.laptops().values())
+
+
+def add(files):
+    """adds finished Windows recordings to the Windows model's training data (readings only: no process names or times)"""
+    from app.services import windows_model as wm
+    wm.RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        raw = pd.read_csv(f, low_memory=False)
+        if raw.machine.iloc[0] != "WIN" or _trained_on(raw):
+            print(f"skipped {Path(f).name}: not a Windows run, or already added")
+            continue
+        target = wm.RUNS_DIR / f"windows_laptop_{len(wm.laptops()) + 1}.csv"
+        raw[wm.LEVELS + wm.RATES + wm.KEEP].round(4).to_csv(target, index=False)
+        print(f"{Path(f).name} -> {target.name} ({len(raw)} readings). Now run train_models.py and eval/check_best.py")
+
+
 def _metrics(y, flag, score):
     from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score
     if len(y) == 0:                                                     # nothing to score in this group
@@ -409,7 +428,7 @@ def _metrics(y, flag, score):
 
 
 def score(files):
-    from app.services import diagnosis, features
+    from app.services import diagnosis, features, windows_model
     if not diagnosis.ready():
         sys.exit("models missing: run train_models.py first")
     m, meta = diagnosis.load(), features.meta()
@@ -433,8 +452,14 @@ def score(files):
         if m["gmm"] is not None:
             out["gmm"] = -m["gmm"].score_samples(X[meta["gmm"]["features"]].values)
             out["gmm_flag"] = out["gmm"] > meta["gmm"]["threshold"]
-        st, _, _ = diagnosis.stages(raw, X, str(raw["machine"].iloc[0]))      # the backend's own code, not a copy
-        out["agent_flag"], out["agent"] = st.alarm.values, st[["by_isolation_forest", "by_random_forest", "by_cpu_stress"]].sum(axis=1).values
+        machine = str(raw["machine"].iloc[0])
+        usual = windows_model.usual_level(raw)
+        st, _, _ = diagnosis.stages(raw, X, machine, usual)                  # the backend's own code, not a copy
+        if diagnosis.uses_windows_model(machine, usual) and _trained_on(raw):
+            print(f"note: {Path(f).name} is one of the laptops the Windows model was trained on, so its score is too good; "
+                  "eval/check_best.py scores it fairly", flush=True)
+        votes = [c for c in ["by_windows_model", "by_cpu_stress"] if "by_windows_model" in st] or ["by_isolation_forest", "by_random_forest", "by_cpu_stress"]
+        out["agent_flag"], out["agent"] = st.alarm.values, st[votes].sum(axis=1).values
         out["rf_says"], out["agent_says"] = st.rf_says.values, st.workload_type.values
         parts.append(out)
     d = pd.concat(parts, ignore_index=True)
@@ -535,6 +560,8 @@ if __name__ == "__main__":
     s_.add_argument("--no-open", action="store_true")
     u = sp.add_parser("upload")
     u.add_argument("files", nargs="+")
+    ad = sp.add_parser("add", help="add finished Windows runs to the Windows model's training data")
+    ad.add_argument("files", nargs="+")
     sp.add_parser("fetch", help="Mac: download the Windows uploads into eval/results/windows/")
     a = ap.parse_args()
     if a.cmd == "run":
@@ -544,6 +571,8 @@ if __name__ == "__main__":
             webbrowser.open(score([path])[1].resolve().as_uri())          # results page opens by itself
     elif a.cmd == "fetch":
         fetch()
+    elif a.cmd == "add":
+        add(a.files)
     elif a.cmd == "upload":
         sys.exit(0 if all([upload(f) for f in a.files]) else 1)
     else:

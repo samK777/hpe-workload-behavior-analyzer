@@ -46,7 +46,7 @@ app/services/     + features (live V3-style features), diagnosis (saved models)
 train_models.py   builds models/*.pkl from the V3 dataset (about 1 minute)
 app/db.py         Supabase or in-memory     app/jobs.py   background jobs
 supabase/migrations/   SQL for jobs, incidents, fixes, rollbacks, optimiser_results (RLS on)
-data/             recommended_settings.csv, scenarios.json cache, trials/ (local)
+data/             fault_test/ (Windows laptop recordings), recommended_settings.csv, scenarios.json cache, trials/ (local)
 ```
 
 ## Assumptions made here (not from team code)
@@ -56,10 +56,38 @@ These are the only choices made in this backend; each is a setting or a short fu
   `io_cap` → `--blkio-weight` 10..1000; `net_cap` × `NET_BASE_MBIT` (1000) → tc rate limit.
 - **Test workloads:** small Alpine loops standing in for the team's generators.
 - **Auto-watch:** opens an incident when the staged diagnosis alarms or measured stress is above 0.30, 3 checks in a row. No severity is guessed.
+- **Usual level (Windows):** median of the last 30 minutes.
 - **Staged rules in /diagnose:** 6 of 10 seconds, 20 s of history for naming, memory alarm off on macOS.
 - **Live inputs:** intensity_encoded and the two packet totals are left out (not measurable live).
 
 ## How /diagnose decides
+### On Windows
+One Random Forest trained on real fault tests from Windows laptops (`app/services/windows_model.py`, `data/fault_test/`):
+1. **What is usual here?** The median CPU, memory and swap of the laptop's last 30 minutes. The model sees the difference from
+   that, so a laptop that always sits at 80% memory is not called a memory problem.
+2. **Is something wrong, and what?** The model names a fault, or CPU stress is at or above 0.30, for 6 of the last 10 seconds.
+   The most common name wins.
+3. **Which fix?** The optimiser scenario for that workload.
+
+Each laptop scored by a model that never saw it (`eval/check_best.py`):
+
+| Laptop | Alarms that were real | Fault time caught | Quiet time flagged | Fault named correctly |
+|---|---|---|---|---|
+| 1 (network step left out: the old one was invisible to Windows) | 94% | 95% | 3% | 95% |
+| 2 (8 GB) | 95% | 97% | 3% | 96% |
+| 3 (about 80% memory in use all the time) | 75% | 99% | 19% | 89% |
+| Average | 88% | 97% | 8% | 93% |
+| Average with the V3 models instead | 79% | 93% | 26% | 78% |
+
+The settings were chosen on these same three laptops, so a new laptop may score lower. On the V3 Windows recordings (a fourth
+laptop, other load strengths, recordings that start in the middle of the load) it flagged normal runs 12% of the time and named 53% to
+73% of each fault type right, except network, which is invisible in V3.
+Limits: it cannot name GPU load; high memory that has lasted over about 15 minutes starts to count as usual; right after the
+backend starts it has not yet seen what is usual.
+
+**Adding a laptop:** `eval/fault_test.py fetch`, `eval/fault_test.py add FILE`, `train_models.py`, `eval/check_best.py`.
+
+### On macOS and Linux
 Each model does the job it did best in the labelled fault test (`eval/fault_test.py`):
 1. **Is something wrong?** Isolation Forest trained on the team's normal rows, or Random Forest naming disk, stress or
    (not on macOS) memory, or CPU stress at or above 0.30. It must hold for 6 of the last 10 seconds.
@@ -72,20 +100,17 @@ COPOD, GMM and the Isolation Forest fit on all rows are reported but cannot rais
 
 | Checked on | Alarms that were real | Fault time caught | Quiet time flagged | Fault named correctly |
 |---|---|---|---|---|
-| Windows laptop, round 1 (rules chosen here) | 96% | 81% | 1.8% | 82% |
-| Windows laptop, round 2 | 96% | 81% | 2.2% | 82% |
+| Windows laptop 1, round 1 (rules chosen here) | 96% | 81% | 1.8% | 82% |
+| Windows laptop 1, round 2 | 96% | 81% | 2.2% | 82% |
 | Mac (memory rule chosen here) | 94% | 83% | 3.8% | 98% |
 
 V3 runs the models never saw (GroupKFold(3) on run_id, 216 runs): normal runs flagged 11% of the time on Windows and 3%
 on Mac; faults named correctly 75% of the time (Random Forest alone: 64%). On whole recording sessions the models never
 saw, which is closer to a new laptop, it is 65%.
-Known gaps: memory faults on Mac, and network faults on Windows (loopback traffic is not counted there), are missed.
-The fault test now uses a real download for the network fault; the runs above used loopback traffic. In a short Mac trial the
-models noticed the download part of the time but could not name it, so recordings of it are needed for training.
-Both live runs were on battery, one laptop each; a second Windows laptop is still needed as independent proof.
+Known gap: memory faults on Mac are missed. The Mac result is from one laptop on battery.
 
 **Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 5 minutes).
-It scores the change on V3 runs the models never saw and fails if anything is worse than `eval/best_score.json`.
+It scores the change on V3 runs and on Windows laptops the models never saw, and fails if anything is worse than `eval/best_score.json`.
 
 ## Waiting for the team (main branch)
 - XGBoost (Avichal) and LightGBM (Arshita) classifiers: not on main yet. On the same folds they scored below
