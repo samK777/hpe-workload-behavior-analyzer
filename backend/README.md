@@ -155,22 +155,22 @@ It scores the change on V3 runs and on Windows laptops the models never saw, and
 
 ## Known limits
 - XGBoost (Avichal) and LightGBM (Arshita) classifiers were never uploaded. On the same folds they scored below Random Forest (0.510 and 0.525
-  against 0.567), so nothing is lost.
+  against 0.567).
 - Optimiser and safety predictions are simulated. The before and after of a fix is measured, but only on synthetic test workloads, not on real services.
 - Strong memory pressure (measured stress of about 0.7 or more) does not reach 80% predicted recovery, so it waits for a person.
 - The API has no login. It listens on this machine only; do not put it on a network as it is.
 - The new version has not been run on a real Windows laptop yet; its Windows model was tested on recordings from three.
 
 ## Saved models (models/, not in git)
-`.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using Ujjwal's own settings:
+`.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using the settings in the team's scripts:
 Random Forest (train_classifiers_groupkfold.py), Isolation Forest + COPOD (anomaly_detection_iforest_copod.py).
 - The scaler preprocess.py fitted was never saved; it is rebuilt from the train split and checked against the CSV (max difference 3e-12).
 - Live features: the team collector (`src/collection/hpe_collector.py`) + `preprocess.add_rolling_features`, unchanged.
 - 3 inputs left out because a live machine can't supply them: intensity_encoded, network_packets_sent/recv.
 - GroupKFold(3) on run_id: all 54 inputs 0.567 accuracy (matches the reported 0.567); live 51 inputs 0.594, macro F1 0.574;
   with 20 s of history 0.710, macro F1 0.697.
-- GMM (Avichal, `gmm_anomaly_detection.py` with his settings): seed 42, 2,000-row samples, K by BIC (7 with 46 live inputs),
-  ROC-AUC vs stress 0.783; threshold = his top-10% cut on the test sample. Rerunning his script on V3 gives the same
-  9-draw means as his report (GMM 0.752 vs 0.760, Isolation Forest 0.833 vs 0.836, COPOD 0.720 vs 0.720), but the seed-42
-  draw differs (0.577 vs 0.805); his README says the script is a reconstruction, so this is for him to confirm.
+- GMM (Avichal, `gmm_anomaly_detection.py` with its own settings): seed 42, 2,000-row samples, K by BIC (7 with 46 live inputs),
+  ROC-AUC vs stress 0.783; threshold = its top-10% cut on the test sample. Rerunning the script on V3 gives the same
+  9-draw means as the report (GMM 0.752 vs 0.760, Isolation Forest 0.833 vs 0.836, COPOD 0.720 vs 0.720), but the seed-42
+  draw differs (0.577 vs 0.805); the script is a reconstruction, so this is for Avichal to confirm.
 - Severity is not predicted (it needs intensity).

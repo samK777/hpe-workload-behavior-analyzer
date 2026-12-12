@@ -4,7 +4,9 @@
 |---|---|
 | V3.3 attribution tables | `results/root-cause-analysis/v3.3/` |
 | Explanations of the 430 strongest anomalies (Eshita) | `results/root-cause-analysis/explanations/`, report in `evidence/HPE_RCA.docx` |
-| Table for the K-Means distance anomalies (Arshita) | `results/root-cause-analysis/kmeans-distance/` |
+| Main subsystem, first change and pattern of the same 430 anomalies (Arshita) | `results/root-cause-analysis/per-anomaly/` |
+| Anomaly labels both start from (Ashish, HDBSCAN V3.3) | `results/anomaly-detection/hdbscan-v3.3/` |
+| Fault-injection demo (Ujjwal) | `src/incident_detection/` |
 | Live version of the method | `backend/app/services/root_cause.py` |
 
 The supplied V3.3 RCA README states an input of 42,923 rows and 126 columns with 1,074 primary and 430 high-confidence labels. It describes matching each anomaly to non-anomalous baselines first by machine + workload type + intensity, then falling back to machine + workload, machine, and global cohorts when fewer than 30 baseline records are available. Feature deviations use MAD, then IQR/1.349, then standard deviation fallback. Cumulative network packet counters are excluded from attribution.

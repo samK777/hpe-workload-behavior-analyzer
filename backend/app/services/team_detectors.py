@@ -58,7 +58,7 @@ def fit_cluster_size(X, k=30, mass=0.97, max_rate=0.05):
     sizes = pd.Series(km.labels_).value_counts().sort_values(ascending=False)
     before = (sizes / len(X)).cumsum().shift(fill_value=0)
     small = sizes.index[before >= mass]
-    if sizes[small].sum() / len(X) > max_rate:                     # her fallback: only the smallest fifth of the clusters
+    if sizes[small].sum() / len(X) > max_rate:                     # Eshita's fallback: only the smallest fifth of the clusters
         small = sizes.index[sizes <= np.percentile(sizes.values, 20)]
     share = np.array([sizes[c] / len(X) for c in range(k)])
     return {"columns": list(X.columns), "medians": medians, "scaler": scaler, "pca": pca, "model": km,
