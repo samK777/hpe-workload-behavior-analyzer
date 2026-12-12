@@ -1,0 +1,19 @@
+scenario,severity,p_cpu,p_memory,p_disk,p_network,method,cpu_cap,mem_cap,io_cap,net_cap,workers,priority,pred_success,pred_mttr_s,pred_resource_cost,pred_collateral,pred_latency,pred_score,formula_success,formula_mttr_s,formula_score,reference_score,source,trials,simulated
+cpu_saturation,low,0.508,0.0,0.0,0.0,Bayesian optimisation,0.174,1.0,0.624,0.796,6.0,0.102,0.988,18.834,0.06,0.201,0.09,0.144,0.87,42.839,0.314,0.109,search,150,True
+cpu_saturation,medium,1.0,0.094,0.0,0.0,Bayesian optimisation,0.225,1.0,1.0,1.0,4.0,0.5,0.87,52.631,0.105,0.125,0.125,0.346,0.87,52.631,0.346,0.148,formula,150,True
+cpu_saturation,high,0.913,0.241,0.0,0.0,Bayesian optimisation,0.246,0.932,1.0,1.0,4.0,0.5,0.87,51.55,0.138,0.131,0.125,0.351,0.87,51.55,0.351,0.151,formula,150,True
+memory_pressure,low,0.055,0.375,0.005,0.0,Bayesian optimisation,0.905,0.452,0.955,0.911,6.0,0.246,1.0,13.152,0.093,0.088,0.095,0.097,0.99,17.791,0.125,0.095,search,150,True
+memory_pressure,medium,0.0,0.798,0.0,0.0,Bayesian optimisation,1.0,0.282,1.0,1.0,4.0,0.5,0.612,66.138,0.081,0.133,0.118,0.632,0.612,66.138,0.632,0.587,formula,150,True
+memory_pressure,high,0.0,1.0,0.0,0.003,Bayesian optimisation,1.0,0.225,1.0,1.0,4.0,0.5,0.548,73.587,0.082,0.125,0.118,0.714,0.548,73.587,0.714,0.695,formula,150,True
+disk_io_heavy,low,0.048,0.039,0.98,0.0,Bayesian optimisation,0.87,1.0,0.147,0.953,8.0,0.445,1.0,21.413,0.106,0.139,0.049,0.122,1.0,27.426,0.147,0.117,search,150,True
+disk_io_heavy,medium,0.127,0.0,0.89,0.0,Bayesian optimisation,1.0,1.0,0.253,1.0,4.0,0.5,1.0,26.207,0.113,0.131,0.105,0.147,1.0,26.207,0.147,0.13,formula,150,True
+disk_io_heavy,high,0.093,0.122,1.0,0.006,Bayesian optimisation,0.768,0.769,0.1,1.0,5.0,0.362,1.0,22.802,0.099,0.158,0.074,0.135,1.0,27.672,0.154,0.132,search,150,True
+network_flood,low,0.0,0.0,0.002,0.28,Bayesian optimisation,1.0,0.921,0.983,0.791,13.0,0.0,1.0,5.257,0.137,0.013,0.063,0.06,1.0,5.216,0.071,0.057,search,150,True
+network_flood,medium,0.0,0.136,0.0,0.517,Bayesian optimisation,0.919,0.756,1.0,0.354,7.0,0.529,1.0,14.331,0.115,0.162,0.057,0.114,1.0,18.276,0.124,0.109,search,150,True
+network_flood,high,0.155,0.0,0.0,1.0,Bayesian optimisation,0.722,0.841,1.0,0.1,4.0,0.416,1.0,24.108,0.078,0.165,0.093,0.14,1.0,27.673,0.151,0.137,search,150,True
+multi_resource,low,0.637,0.463,0.901,0.276,Bayesian optimisation,0.209,0.412,0.1,0.826,4.0,0.348,0.922,36.679,0.186,0.341,0.119,0.321,0.87,51.378,0.41,0.222,search,150,True
+multi_resource,medium,0.927,0.868,0.774,0.517,Bayesian optimisation,0.243,0.259,0.291,0.435,4.0,0.5,0.505,80.389,0.25,0.36,0.125,0.868,0.505,80.389,0.868,0.733,formula,150,True
+multi_resource,high,0.836,0.869,0.712,0.785,Bayesian optimisation,0.229,0.24,0.291,0.21,2.0,0.052,0.572,74.576,0.206,0.367,0.224,0.803,0.505,79.925,0.872,0.737,search,150,True
+cpu_bursts,low,0.137,0.012,0.0,0.02,Bayesian optimisation,1.0,1.0,1.0,1.0,4.0,0.5,1.0,5.0,0.068,0.05,0.096,0.063,1.0,5.0,0.063,0.054,formula,150,True
+cpu_bursts,medium,0.462,0.085,0.0,0.0,Bayesian optimisation,0.323,0.803,0.813,0.865,3.0,0.306,1.0,16.015,0.073,0.146,0.133,0.124,0.685,54.418,0.537,0.109,search,150,True
+cpu_bursts,high,0.778,0.0,0.0,0.0,Bayesian optimisation,0.1,0.966,0.967,0.802,5.0,0.277,0.765,44.101,0.051,0.16,0.081,0.416,0.685,61.301,0.556,0.128,search,150,True
