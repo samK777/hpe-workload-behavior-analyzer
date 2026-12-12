@@ -104,8 +104,8 @@ def build(raw: pd.DataFrame, m=None):
     return pd.DataFrame(out, index=df.index).fillna(m["sentinel"])
 
 
-def latest(min_samples=None):
-    """features for the newest sample, once a full rolling window has been collected"""
+def recent(min_samples=None):
+    """(raw rows, live features) for the samples in the buffer, once a full rolling window has been collected"""
     m = meta()
     if m is None:
         raise RuntimeError("models not trained yet: run train_models.py")
@@ -113,5 +113,4 @@ def latest(min_samples=None):
     need = min_samples or m["rolling_window"]
     if len(raw) < need:
         raise RuntimeError(f"collecting live samples: {len(raw)} of {need}")
-    feats = build(raw, m)
-    return feats.iloc[[-1]], raw.iloc[-1].to_dict()
+    return raw, build(raw, m)

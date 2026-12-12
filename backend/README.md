@@ -28,9 +28,9 @@ Real fixes need Docker: `colima start --cpu 2 --memory 2`.
 | POST /fix/rollback | undo one fix or the last one | done |
 | GET /fix/status, /fixes, /incidents | settings and history | done |
 | POST /incidents | record a problem a person reported, with live readings | done |
-| GET /watch, POST /watch/{start,stop,check} | auto-watch: incident when measured stress stays above 0.30, with the models' diagnosis | done |
+| GET /watch, POST /watch/{start,stop,check} | auto-watch: incident when the staged diagnosis or measured stress (0.30) stays high, with the diagnosis | done |
 | GET /reports, /reports/{name} | the team PDFs | done |
-| POST /diagnose | workload type (Random Forest) + anomaly flags (Isolation Forest, COPOD, GMM) on live readings | done |
+| POST /diagnose | is something wrong, what is it, which scenario fits: staged, see "How /diagnose decides" | done |
 | GET /models | how and on what the saved models were trained, with their scores | done |
 
 `simulated: true` = optimiser prediction. `simulated: false` = real reading or measured fix.
@@ -55,8 +55,32 @@ These are the only choices made in this backend; each is a setting or a short fu
 - **Knob → Docker:** `cpu_cap` × VM CPUs → `--cpus`; `mem_cap` × current memory use → `--memory`;
   `io_cap` → `--blkio-weight` 10..1000; `net_cap` × `NET_BASE_MBIT` (1000) → tc rate limit.
 - **Test workloads:** small Alpine loops standing in for the team's generators.
-- **Auto-watch:** opens an incident on measured stress above 0.30; the diagnosis comes from the saved models. No severity is guessed.
+- **Auto-watch:** opens an incident when the staged diagnosis alarms or measured stress is above 0.30, 3 checks in a row. No severity is guessed.
+- **Staged rules in /diagnose:** 6 of 10 seconds, CPU at 60% or more for 8 s = cpu_intensive, memory alarm off on macOS.
 - **Live inputs:** intensity_encoded and the two packet totals are left out (not measurable live).
+
+## How /diagnose decides
+Each model does the job it did best in the labelled fault test (`eval/fault_test.py`):
+1. **Is something wrong?** Isolation Forest trained on the team's normal rows, or Random Forest naming disk, stress or
+   (not on macOS) memory, or CPU stress at or above 0.30. It must hold for 6 of the last 10 seconds.
+2. **What is it?** Random Forest; cpu vs bursty is settled by whether CPU stayed high.
+3. **Which fix?** The optimiser scenario for that workload, only when step 1 found a problem.
+
+COPOD, GMM and the Isolation Forest fit on all rows are reported but cannot raise an alarm.
+
+| Checked on | Alarms that were real | Fault time caught | Quiet time flagged | Fault named correctly |
+|---|---|---|---|---|
+| Windows laptop, round 1 (rules chosen here) | 96% | 81% | 1.8% | 81% |
+| Windows laptop, round 2 | 96% | 81% | 2.2% | 82% |
+| Mac (memory rule chosen here) | 94% | 83% | 3.8% | 99% |
+
+V3 runs the models never saw (GroupKFold(3) on run_id, 216 runs): normal runs flagged 11% of the time on Windows and 3%
+on Mac; naming 64% (Random Forest alone) to 68% (staged).
+Known gaps: memory faults on Mac, and network faults on Windows (loopback traffic is not counted there), are missed.
+Both live runs were on battery, one laptop each; a second Windows laptop is still needed as independent proof.
+
+**Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 2 minutes).
+It scores the change on V3 runs the models never saw and fails if anything is worse than `eval/best_score.json`.
 
 ## Waiting for the team (main branch)
 - XGBoost (Avichal) and LightGBM (Arshita) classifiers: not on main yet; `/diagnose` will use whichever classifier scores best

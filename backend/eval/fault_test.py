@@ -352,13 +352,14 @@ def score(files):
         if m["gmm"] is not None:
             out["gmm"] = -m["gmm"].score_samples(X[meta["gmm"]["features"]].values)
             out["gmm_flag"] = out["gmm"] > meta["gmm"]["threshold"]
-        labels = [meta["labels"][int(c)] for c in m["rf"].classes_]
-        out["rf_says"] = [labels[i] for i in m["rf"].predict_proba(X).argmax(1)]
+        st, _, _ = diagnosis.stages(raw, X, str(raw["machine"].iloc[0]))      # the backend's own code, not a copy
+        out["agent_flag"], out["agent"] = st.alarm.values, st[["by_isolation_forest", "by_random_forest", "by_cpu_stress"]].sum(axis=1).values
+        out["rf_says"], out["agent_says"] = st.rf_says.values, st.workload_type.values
         parts.append(out)
     d = pd.concat(parts, ignore_index=True)
     d = d[d.phase != "warmup"]
     steady = d[d.s_since_change >= TRANSITION_S]          # leave out the 5 s straight after each change
-    detectors = [c for c in ["iforest", "copod", "gmm"] if c in d]
+    detectors = [c for c in ["agent", "iforest", "copod", "gmm"] if c in d]
 
     report = {"files": [str(f) for f in files], "readings": int(len(d)), "steady_readings": int(len(steady)),
               "machines": sorted(d.machine.unique().tolist()), "transition_s_excluded": TRANSITION_S}
@@ -386,6 +387,8 @@ def score(files):
                               "accuracy_by_fault": flt.assign(ok=flt.rf_says == flt.fault).groupby("fault").ok.mean().round(3).to_dict(),
                               "said_during_faults": flt.groupby("fault").rf_says.agg(lambda s: s.value_counts().head(3).to_dict()).to_dict(),
                               "said_during_quiet": sub[sub.phase.isin(["quiet", "recovery"])].rf_says.value_counts().head(4).to_dict()}
+        r["agent_naming"] = {"accuracy_during_faults": round(float((flt.agent_says == flt.fault).mean()), 3) if len(flt) else None,
+                             "accuracy_by_fault": flt.assign(ok=flt.agent_says == flt.fault).groupby("fault").ok.mean().round(3).to_dict()}
         report[name] = r
     RESULTS.mkdir(exist_ok=True)
     stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
@@ -400,7 +403,7 @@ def score(files):
 
 def _html(report):
     """one readable page: a table per machine group, plus what the classifier said"""
-    names = {"iforest": "Isolation Forest (Ujjwal)", "copod": "COPOD (Ujjwal)", "gmm": "GMM (Avichal)"}
+    names = {"agent": "<b>Agent (what /diagnose uses)</b>", "iforest": "Isolation Forest, all rows (Ujjwal)", "copod": "COPOD (Ujjwal)", "gmm": "GMM (Avichal)"}
     pct = lambda v: "-" if v is None else f"{100 * v:.0f}%"
     caught = lambda v: ", ".join(k.replace("_intensive", "") + ": " + pct(x) for k, x in v["recall_by_fault"].items())
     parts = [f"<h1>Labelled fault test</h1><p>Machines: {', '.join(report['machines'])} &middot; "
@@ -423,7 +426,9 @@ def _html(report):
             f"<h2>{'All machines' if group == 'all' else group}</h2>"
             "<table><tr><th>Detector</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC-AUC</th>"
             f"<th>False alarms / hour</th><th>Flagged during normal use</th><th>Caught, by fault</th></tr>{rows}</table>"
-            f"<p><b>Random Forest named the fault correctly {pct(rf['accuracy_during_faults'])} of the time</b> ({by}).<br>"
+            f"<p><b>The agent named the fault correctly {pct(r['agent_naming']['accuracy_during_faults'])} of the time</b> "
+            f"({', '.join(k + ': ' + pct(x) for k, x in r['agent_naming']['accuracy_by_fault'].items())}).</p>"
+            f"<p><b>Random Forest alone named the fault correctly {pct(rf['accuracy_during_faults'])} of the time</b> ({by}).<br>"
             f"By strength: {strength}.<br>"
             f"During normal everyday use it said 'normal' {pct(rf.get('normal_control_said_normal'))} of the time.<br>"
             f"While the machine was quiet it said: {quiet}.</p>")

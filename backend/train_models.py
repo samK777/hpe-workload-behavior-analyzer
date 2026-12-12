@@ -2,6 +2,9 @@
   - Random Forest   : train_classifiers_groupkfold.py  (300 trees, class_weight=balanced, random_state=42, -999 sentinel)
   - Isolation Forest: anomaly_detection_iforest_copod.py (300 trees, contamination 0.10, max_samples 0.8, random_state 42)
   - COPOD           : anomaly_detection_iforest_copod.py (contamination 0.10)
+  - Isolation Forest, normal rows only: same settings, but fit on workload_type == normal and cut at the 99th percentile
+    of those rows. This is the one /diagnose uses as an alarm: 87% of V3 is load runs, so the version fit on all rows
+    learned that load is normal and failed the labelled fault test (eval/fault_test.py).
 
 Two feature sets:
   full : all 54 *_scaled columns, exactly as in his scripts (kept to reproduce his reported numbers)
@@ -38,6 +41,7 @@ from app.core import gmm_anomaly_detection as gmm_av     # noqa: E402  Avichal's
 
 OUT = Path(__file__).parent / "models"
 SENTINEL = -999.0
+NORMAL_QUANTILE = 0.99                          # alarm only above 99% of the team's normal rows
 NOT_LIVE = ["intensity_encoded_scaled", "network_packets_sent_scaled", "network_packets_recv_scaled"]
 
 
@@ -128,6 +132,10 @@ def main():
 
     iso = IsolationForest(n_estimators=300, contamination=0.10, max_samples=0.8, random_state=42, n_jobs=-1).fit(X_live)
     joblib.dump(iso, OUT / "isolation_forest.pkl", compress=3)
+    X_normal = X_live[df["workload_type"] == "normal"]
+    iso_n = IsolationForest(n_estimators=300, max_samples=0.8, random_state=42, n_jobs=-1).fit(X_normal)
+    joblib.dump(iso_n, OUT / "isolation_forest_normal.pkl", compress=3)
+    iso_n_threshold = float(np.quantile(-iso_n.score_samples(X_normal), NORMAL_QUANTILE))
     cop = COPOD(contamination=0.10).fit(X_live)
     joblib.dump(cop, OUT / "copod.pkl", compress=3)
 
@@ -152,6 +160,8 @@ def main():
                           "cv_groupkfold3": cv, "trained_on": "all rows, live features",
                           "source": "train_classifiers_groupkfold.py (Ujjwal)"},
         "gmm": gmm_meta,
+        "isolation_forest_normal": {"threshold": iso_n_threshold, "quantile": NORMAL_QUANTILE, "rows": int(len(X_normal)),
+                                    "trained_on": "V3 rows with workload_type == normal, live features"},
         "anomaly": anomaly | {"source": "anomaly_detection_iforest_copod.py (Ujjwal)", "contamination": 0.10},
         "versions": {"sklearn": sklearn.__version__, "pandas": pd.__version__, "numpy": np.__version__},
     }

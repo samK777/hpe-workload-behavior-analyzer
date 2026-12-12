@@ -1,7 +1,7 @@
-"""Auto-watch: samples live telemetry in the background and opens an incident when the worst resource stress
-stays above THETA (0.30, Member 2) for WATCH_CONFIRM samples in a row. If the models in models/ are trained,
-the incident carries their diagnosis (Random Forest workload type, Isolation Forest + COPOD flags); otherwise
-it only records measured stress and the diagnosis stays "pending". It never guesses a severity."""
+"""Auto-watch: samples live telemetry in the background and opens an incident when something looks wrong for
+WATCH_CONFIRM samples in a row. "Wrong" = the staged diagnosis raised an alarm (services/diagnosis.py) or the worst
+measured stress is above THETA (0.30, Member 2), which also covers network load and works without trained models.
+The incident carries the diagnosis when there is one, else it stays "pending". It never guesses a severity."""
 import threading
 import time
 
@@ -9,7 +9,7 @@ from .. import config
 from ..db import now, store
 from . import diagnosis, telemetry
 
-DETECTED_BY = "measured stress above THETA (0.30); then Random Forest + Isolation Forest + COPOD when trained"
+DETECTED_BY = "staged diagnosis (Isolation Forest on normal rows, Random Forest, CPU stress) or measured stress above THETA (0.30)"
 RESOURCES = ["cpu", "memory", "disk", "network"]
 
 
@@ -40,22 +40,27 @@ class Watcher:
             time.sleep(config.WATCH_EVERY)
 
     def check(self, snap=None):
-        snap = snap or telemetry.snapshot()
-        stress = telemetry.stress(snap)
-        above = [r for r in RESOURCES if stress[r] >= config.THETA]
-        self.streak = self.streak + 1 if above else 0
-        self.last = {"at": now(), "stress": stress, "above_theta": above, "streak": self.streak}
-        if above and self.streak >= config.WATCH_CONFIRM and self.open_incident is None:
-            diag = {"detected_by": DETECTED_BY, "stress": stress, "above_theta": above, "models": "pending"}
+        live = None
+        if snap is None:
+            snap = telemetry.snapshot()
             try:
                 if diagnosis.ready():
-                    diag = {**diag, **diagnosis.diagnose_live()}
+                    live = diagnosis.diagnose_live()
             except RuntimeError:
                 pass                                # still collecting the first samples
+        stress = telemetry.stress(snap)
+        above = [r for r in RESOURCES if stress[r] >= config.THETA]
+        wrong = bool(above) or bool(live and live["problem"])
+        self.streak = self.streak + 1 if wrong else 0
+        self.last = {"at": now(), "stress": stress, "above_theta": above, "streak": self.streak,
+                     "alarm_raised_by": live["alarm_raised_by"] if live else None}
+        if wrong and self.streak >= config.WATCH_CONFIRM and self.open_incident is None:
+            diag = {"detected_by": DETECTED_BY, "stress": stress, "above_theta": above, "models": "pending"}
+            diag = {**diag, **(live or {})}
             self.open_incident = store.insert("incidents", {
                 "source": "auto", "scenario": diag.get("scenario"), "severity": None, "telemetry": snap,
                 "diagnosis": diag})
-        elif not above and self.open_incident is not None:
+        elif not wrong and self.open_incident is not None:
             self.open_incident = None              # back to healthy: the next problem opens a new incident
         return self.last
 

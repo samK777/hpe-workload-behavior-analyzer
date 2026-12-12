@@ -1,0 +1,7 @@
+{
+ "faults_named": 0.6812,
+ "fault_time_caught_WIN": 0.6947,
+ "normal_flagged_WIN": 0.1118,
+ "fault_time_caught_MAC": 0.7453,
+ "normal_flagged_MAC": 0.0331
+}

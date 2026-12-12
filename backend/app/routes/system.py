@@ -25,7 +25,7 @@ def telemetry_latest(processes: bool = False):
 
 @router.post("/diagnose")
 def diagnose():
-    """Workload type (Random Forest) + anomaly (Isolation Forest, COPOD) on the newest live sample.
+    """Is something wrong, what is it, and which optimiser scenario fits (staged: see services/diagnosis.py).
     Uses the saved models in models/; answers 503 if they are missing or the first samples are still coming in."""
     if not diagnosis.ready():
         raise HTTPException(503, {"error": "models not trained yet: run train_models.py"})
@@ -45,7 +45,7 @@ def models():
     if m is None:
         raise HTTPException(404, "models not trained yet: run train_models.py")
     return {k: m[k] for k in ["created_at", "dataset", "dataset_md5", "rows", "runs", "labels", "not_live",
-                              "random_forest", "anomaly", "versions"] if k in m} | {"gmm": {k: v for k, v in m.get("gmm", {}).items() if k != "features"}} | {"n_features_live": len(m["features_live"])}
+                              "random_forest", "anomaly", "isolation_forest_normal", "versions"] if k in m} | {"gmm": {k: v for k, v in m.get("gmm", {}).items() if k != "features"}} | {"n_features_live": len(m["features_live"])}
 
 
 @router.get("/reports")

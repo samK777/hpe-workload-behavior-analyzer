@@ -226,7 +226,7 @@ def test_live_features_match_training_columns():
 def test_diagnose_dataset_row_matches_model():
     m = _feat.meta()
     row = _pd.read_csv(config.V3_CSV, nrows=1, low_memory=False)
-    out = _diag.diagnose_features(row[m["features_live"]].fillna(m["sentinel"]))
+    out = _diag.diagnose(row, row[m["features_live"]].fillna(m["sentinel"]))
     assert out["workload_type"] in m["labels"] and 0 <= out["confidence"] <= 1
     assert abs(sum(out["probabilities"].values()) - 1) < 1e-3 and out["severity"] is None
 
@@ -252,6 +252,62 @@ def test_gmm_scores_a_dataset_row():
     if "gmm" not in m:
         pytest.skip("gmm not trained")
     row = _pd.read_csv(config.V3_CSV, nrows=1, low_memory=False)
-    g = _diag.diagnose_features(row[m["features_live"]].fillna(m["sentinel"]))["anomaly"]["gmm"]
+    g = _diag.diagnose(row, row[m["features_live"]].fillna(m["sentinel"]))["anomaly"]["gmm"]
     assert g is not None and isinstance(g["flag"], bool) and g["threshold"] == round(m["gmm"]["threshold"], 4)
     assert len(m["gmm"]["features"]) == 46 and not any(f.startswith("gpu_percent") for f in m["gmm"]["features"])
+
+
+@_needs_models
+def test_stages_alarm_and_naming():
+    """V3 runs through the staged rules: normal rows stay quiet, stress raises an alarm, steady CPU is not 'bursty'"""
+    m = _feat.meta()
+    df = _pd.read_csv(config.V3_CSV, low_memory=False)
+    rate = {}
+    for wl in ["normal", "stress"]:
+        run = df[(df.workload_type == wl) & (df.machine == "WIN")]
+        run = run[run.run_id == run.run_id.iloc[0]].reset_index(drop=True)
+        st, _, _ = _diag.stages(run, run[m["features_live"]].fillna(m["sentinel"]), "WIN")
+        rate[wl] = st.alarm.mean()
+    assert rate["normal"] < 0.2 < 0.8 < rate["stress"], rate
+    steady = run.assign(cpu_percent=95.0)
+    st, _, _ = _diag.stages(steady, steady[m["features_live"]].fillna(m["sentinel"]), "WIN")
+    assert "bursty" not in set(st.workload_type[10:]) and st.by_cpu_stress.all()
+
+
+@_needs_models
+def test_no_alarm_means_no_scenario(monkeypatch):
+    m = _feat.meta()
+    row = _pd.read_csv(config.V3_CSV, nrows=1, low_memory=False)
+    X = row[m["features_live"]].fillna(m["sentinel"])
+    st, p, labels = _diag.stages(row, X, "WIN")
+    monkeypatch.setattr(_diag, "stages", lambda *a: (st.assign(alarm=False, workload_type="stress"), p, labels))
+    out = _diag.diagnose(row, X)
+    assert out["problem"] is False and out["scenario"] is None and out["workload_type"] == "normal"
+
+
+@_needs_models
+def test_one_second_spike_is_not_a_problem():
+    m = _feat.meta()
+    df = _pd.read_csv(config.V3_CSV, low_memory=False)
+    run = df[(df.workload_type == "normal") & (df.machine == "WIN")]
+    run = run[run.run_id == run.run_id.iloc[0]].head(40).reset_index(drop=True)
+    X = run[m["features_live"]].fillna(m["sentinel"])
+    cpu = _pd.Series([10.0] * 40); cpu[20] = 100.0
+    quiet, _, _ = _diag.stages(run.assign(cpu_percent=cpu), X, "WIN")
+    cpu[20:] = 100.0
+    busy, _, _ = _diag.stages(run.assign(cpu_percent=cpu), X, "WIN")
+    assert quiet.by_cpu_stress.sum() <= 3 and busy.alarm.iloc[-1] and busy.by_cpu_stress.iloc[-1]
+
+
+def test_watcher_opens_on_model_alarm_without_high_stress(monkeypatch):
+    from app.services import telemetry, watcher as w_mod
+    monkeypatch.setattr(config, "WATCH_CONFIRM", 2)
+    monkeypatch.setattr(telemetry, "snapshot", lambda *a, **k: _snap())
+    monkeypatch.setattr(w_mod.diagnosis, "ready", lambda: True)
+    live = {"problem": True, "alarm_raised_by": ["random_forest"], "workload_type": "disk_intensive", "scenario": "disk_io_heavy"}
+    monkeypatch.setattr(w_mod.diagnosis, "diagnose_live", lambda: live)
+    w = w_mod.Watcher()
+    w.check(); assert w.open_incident is None
+    w.check(); assert w.open_incident["scenario"] == "disk_io_heavy"
+    live["problem"] = False
+    w.check(); assert w.open_incident is None
