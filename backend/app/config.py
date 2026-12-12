@@ -21,10 +21,12 @@ HPE_DATA = Path(_env("HPE_DATA_DIR", str(Path.home() / "Desktop/Projects/HPE DAT
 _REPO_V3 = BACKEND_DIR.parent / "data/processed/ALL_MERGED_PREPROCESSED_V3.csv"   # when backend/ sits in the team repo
 V3_CSV = Path(_env("V3_CSV", str(_REPO_V3 if _REPO_V3.exists() else HPE_DATA / "ALL_MERGED_PREPROCESSED_V3.csv")))
 DATA_DIR = BACKEND_DIR / "data"
-RECOMMENDED_CSV = DATA_DIR / "recommended_settings.csv"
+SRC_DIR = BACKEND_DIR.parent / "src"             # the team's scripts, see core/
+RECOMMENDED_CSV = SRC_DIR / "optimization/safe_remediation/member2_recommended_settings.csv"
+ACTIONS_CSV = SRC_DIR / "optimization/safe_remediation/member1_recommended_actions.csv"
 SCENARIO_CACHE = DATA_DIR / "scenarios.json"     # built once from the V3 CSV
 REPORT_DIRS = [Path(p) for p in _env("REPORTS_DIR", "").split(os.pathsep) if p] or [
-    BACKEND_DIR.parent / d for d in ("docs", "src", "results", "team-submissions")] + [HPE_DATA]     # the team's PDFs
+    BACKEND_DIR.parent / d for d in ("docs", "src", "results")] + [HPE_DATA]     # the team's PDFs
 
 # the six knobs and their safe ranges (shared by the optimiser and remediation; same as Member 3)
 KNOBS = ["cpu_cap", "mem_cap", "io_cap", "net_cap", "workers", "priority"]

@@ -41,18 +41,18 @@ Steps 4 and 5 only ever touch Docker containers the agent started itself.
 ## Whose work is where
 | Part | Owner | File |
 |---|---|---|
-| Collector, workload generators, preprocessing | team | `app/core/hpe_collector.py`, `hpe_workload_generators.py`, `preprocess.py` |
+| Collector, workload generators, preprocessing | team | `src/collection/`, `src/preprocessing/` |
 | Random Forest, Isolation Forest, COPOD, Windows model | Ujjwal | `app/services/diagnosis.py`, `windows_model.py` |
-| GMM | Avichal | `app/core/gmm_anomaly_detection.py` |
+| GMM | Avichal | `src/anomaly_detection/gmm/` |
 | K-Means distance | Arshita | `app/services/team_detectors.py` |
 | Cluster size | Eshita | `app/services/team_detectors.py` |
 | HDBSCAN V3.3 | Ashish | `app/services/team_detectors.py` |
 | Root cause: deviation from usual | the team's RCA method | `app/services/root_cause.py` |
-| Optimiser, Member 1: learned actions | Avichal | `data/member1_recommended_actions.csv` (table rebuilt by Samriddhi) |
-| Optimiser, Member 2: BO, GA, random search | Ujjwal | `app/core/member2_config_optimizer.py` |
-| Safety rules, Member 3 | Samriddhi | `app/core/member3_member1_adapter.py`, `member3_member2_adapter.py` |
+| Optimiser, Member 1: learned actions | Avichal | `src/optimization/safe_remediation/member1_recommended_actions.csv` (table rebuilt by Samriddhi) |
+| Optimiser, Member 2: BO, GA, random search | Ujjwal | `src/optimization/config_optimizer/` |
+| Safety rules, Member 3 | Samriddhi | `src/optimization/safe_remediation/` |
 
-Files in `app/core/` are unchanged copies; a test fails if they differ from the originals. The K-Means, cluster-size and HDBSCAN scripts read a
+The scripts in `src/` are used directly, not copied, so a change there changes the backend; its tests run on every pull request. The K-Means, cluster-size and HDBSCAN scripts read a
 CSV and write tables, so they were turned into functions that can score one reading; on the dataset they give exactly the numbers in the
 owners' reports (5.02% / 4.69%, 966 rows, 1,074 rows), which is also tested.
 
@@ -77,7 +77,7 @@ app/db.py, jobs.py                               Supabase or memory; background 
 app/routes/       system, optimise, fix          the endpoints
 app/services/     features, diagnosis, windows_model, team_detectors, root_cause     reading and judging
                   optimiser, safety, remediation, containers, watcher, telemetry     fixing and watching
-app/core/         the team's own scripts, unchanged
+app/core/         loads the team's own scripts from src/
 workload/         the image for the agent's test workloads
 train_models.py   builds models/ from the dataset
 eval/             fault test, best-version check, detector comparison
@@ -157,7 +157,7 @@ It scores the change on V3 runs and on Windows laptops the models never saw, and
 - XGBoost (Avichal) and LightGBM (Arshita) classifiers were never uploaded. On the same folds they scored below Random Forest (0.510 and 0.525
   against 0.567), so nothing is lost.
 - Optimiser and safety predictions are simulated. The before and after of a fix is measured, but only on synthetic test workloads, not on real services.
-- Memory pressure at medium or high strength never reaches 80% predicted recovery, so it always waits for a person.
+- Strong memory pressure (measured stress of about 0.7 or more) does not reach 80% predicted recovery, so it waits for a person.
 - The API has no login. It listens on this machine only; do not put it on a network as it is.
 - The new version has not been run on a real Windows laptop yet; its Windows model was tested on recordings from three.
 
@@ -165,7 +165,7 @@ It scores the change on V3 runs and on Windows laptops the models never saw, and
 `.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using Ujjwal's own settings:
 Random Forest (train_classifiers_groupkfold.py), Isolation Forest + COPOD (anomaly_detection_iforest_copod.py).
 - The scaler preprocess.py fitted was never saved; it is rebuilt from the train split and checked against the CSV (max difference 3e-12).
-- Live features: the team collector (`app/core/hpe_collector.py`) + `preprocess.add_rolling_features`, unchanged.
+- Live features: the team collector (`src/collection/hpe_collector.py`) + `preprocess.add_rolling_features`, unchanged.
 - 3 inputs left out because a live machine can't supply them: intensity_encoded, network_packets_sent/recv.
 - GroupKFold(3) on run_id: all 54 inputs 0.567 accuracy (matches the reported 0.567); live 51 inputs 0.594, macro F1 0.574;
   with 20 s of history 0.710, macro F1 0.697.

@@ -7,7 +7,7 @@
 
 ## Run
 ```bash
-pip install -r requirements.txt
+pip install -r ../../requirements.txt
 python gmm_anomaly_detection.py --data ../../../data/processed/ALL_MERGED_PREPROCESSED_V3.csv --split-col split --out results_rerun
 # or: --train TRAIN.csv --test TEST.csv
 # add --quick for the main seed-42 draw only

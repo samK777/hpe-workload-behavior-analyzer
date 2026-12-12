@@ -1,4 +1,4 @@
-"""Calls Ujjwal's member2_config_optimizer.py (copied unchanged into core/). This file only changes how it is
+"""Calls Ujjwal's member2_config_optimizer.py (src/optimization/config_optimizer/, unchanged). This file only changes how it is
 called: one scenario per request, CSV loaded once, progress reporting, results returned instead of written.
 Every number here comes from the optimiser's built-in simulator, so every result is marked simulated."""
 import csv
@@ -65,13 +65,14 @@ def predict(settings, stress, sigma=0.06):
 
 
 def search(stress, sigma=0.06, budget=40, seeds=(0, 1, 2)):
-    """Bayesian optimisation for a measured stress: best settings over a few short searches, and their prediction (simulated)"""
+    """Best settings for a measured stress, chosen the way the full study chose its recommendations: the 5 best trials of each
+    Bayesian search and the formula rule are compared on their average prediction (simulated)"""
     sc = (np.array([stress[r] for r in ("cpu", "memory", "disk", "network")], dtype=float), sigma)
-    found = []
+    found = [m2.formula_config(sc[0])]
     for seed in seeds:
         X, y, _ = m2.run_search("bo", sc, m2.WEIGHTS, budget, seed, [])
-        s = _settings(X[int(np.argmin(y))])
-        found.append((s, predict(s, stress, sigma)))
+        found += [X[k] for k in np.argsort(y)[:5]]
+    found = [(s, predict(s, stress, sigma)) for s in map(_settings, found)]
     return min(found, key=lambda f: f[1]["score"])
 
 

@@ -1,5 +1,5 @@
 """Live features in the same form as the V3 training data.
-Raw readings come from the team's own collector (core/hpe_collector.py, SystemCollector.collect, 1.0 s interval),
+Raw readings come from the team's own collector (src/collection/hpe_collector.py, SystemCollector.collect, 1.0 s interval),
 rolling features from preprocess.add_rolling_features (window 5), scaling from the train-split statistics saved in
 models/model_meta.json. Nothing is re-implemented: only the CSV writer is swapped for an in-memory buffer."""
 import json

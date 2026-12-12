@@ -48,6 +48,13 @@ def test_any_local_frontend_may_call_and_others_may_not():
         assert "access-control-allow-origin" not in ask(origin).headers
 
 
+def test_docker_with_windows_containers_is_not_usable(monkeypatch):
+    monkeypatch.setattr(containers, "docker", lambda *a, **k: '{"NCPU": 4, "MemTotal": 8, "ServerVersion": "1", "OSType": "windows"}')
+    assert "Linux containers" in containers.docker_status()["error"]
+    r = client.post("/workloads", json={"kind": "cpu"})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "docker_unavailable"
+
+
 def test_overview_and_options():
     o = client.get("/overview").json()
     assert {"stress", "diagnosis", "open_incident", "recent_fixes", "fix_mode", "not_ready"} <= set(o)

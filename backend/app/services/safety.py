@@ -1,5 +1,5 @@
 """Member 3's safety rules (Samriddhi), run on the recommendations of Member 1 (Avichal) and Member 2 (Ujjwal).
-The two adapters in core/ are the scripts Samriddhi uploaded, unchanged. They check the ranges, the 80% predicted-recovery
+The two adapters are the scripts Samriddhi uploaded, unchanged (src/optimization/safe_remediation/). They check the ranges, the 80% predicted-recovery
 limit and, for Member 1, the memory and CPU caps that can kill or starve a service. All predictions are simulated.
 
 For one of the dataset's cases: Member 2's settings if they pass, else Member 1's. For a measured container: fix_for().
@@ -16,7 +16,7 @@ sys.modules.setdefault("member3_member2_adapter", m2_rules)       # the Member 1
 from ..core import member3_member1_adapter as m1_rules            # noqa: E402
 from . import optimiser, telemetry                                # noqa: E402
 
-ACTIONS_CSV = config.DATA_DIR / "member1_recommended_actions.csv"
+ACTIONS_CSV = config.ACTIONS_CSV
 SOURCES = {"member2": "Member 2, configuration optimiser (Ujjwal)", "member1": "Member 1, learned actions (Avichal)"}
 NEEDS_PERSON = "nothing reaches 80% predicted recovery; a person has to decide (send approve_review: true to try the best of them anyway)"
 OK = {"eligible_for_simulation_review": "passed", "use_safety_filtered_option_for_simulation_review": "passed with the safer option",

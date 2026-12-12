@@ -15,7 +15,7 @@
 
 Use names without spaces. Read the dataset from `data/processed/` with a path relative to the script, not one from your own machine.
 
-Some backend files are copies of scripts in `src/` (`backend/app/core/`). If you change one of those scripts, copy it there too; a test tells you when they differ.
+The backend uses the scripts in `src/collection/`, `src/preprocessing/`, `src/anomaly_detection/gmm/` and `src/optimization/` directly. If you change one, the backend's tests on your pull request tell you whether it still works.
 
 ## In a report
 Objective; dataset version; rows and columns used; preprocessing and features; method and parameters; split, seed and threshold; results with denominators; limitations; how to run it again. State whether the work is **completed**, **prototype**, **simulated**, **proposed** or **pending evidence**. Do not estimate missing numbers.

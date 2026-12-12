@@ -14,7 +14,7 @@ from . import telemetry
 KINDS = ["cpu", "memory", "disk", "network", "bursty", "stress", "normal"]
 POOL_KINDS = ["cpu", "bursty", "disk", "stress"]           # kinds with a number of workers that can change
 BUILD = {"Dockerfile": config.BACKEND_DIR / "workload/Dockerfile", "runner.py": config.BACKEND_DIR / "workload/runner.py",
-         "generators": config.BACKEND_DIR / "app/core/hpe_workload_generators.py"}
+         "generators": config.SRC_DIR / "collection/hpe_workload_generators.py"}
 TOOLS_IMAGE = "hpe-agent-tc"       # tiny alpine + iproute2, built on first use: sets network and disk limits from outside
 TOOLS_DOCKERFILE = "FROM alpine:3.20\nRUN apk add --no-cache iproute2\n"
 
@@ -40,6 +40,8 @@ def docker_status():
         info = json.loads(docker("info", "--format", "{{json .}}", timeout=20))
         if not info.get("NCPU"):
             raise DockerError("Docker is not running (macOS: colima start --cpu 2 --memory 2)")
+        if info.get("OSType") != "linux":
+            raise DockerError("Docker is set to Windows containers; switch Docker Desktop to Linux containers")
         return {"available": True, "cpus": info["NCPU"], "memory_bytes": info["MemTotal"],
                 "server_version": info["ServerVersion"], "cgroup": info.get("CgroupVersion")}
     except (DockerError, ValueError, KeyError) as e:
@@ -59,11 +61,8 @@ def _image():
     tag = "hpe-agent-workload:" + hashlib.sha256(b"".join(p.read_bytes() for p in BUILD.values())).hexdigest()[:12]
     if not docker("images", "-q", tag):
         with tempfile.TemporaryDirectory() as d:                   # only these three files are sent to Docker
-            for name, to in [("Dockerfile", "Dockerfile"), ("runner.py", "workload/runner.py"),
-                             ("generators", "app/core/hpe_workload_generators.py")]:
-                path = Path(d) / to
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(BUILD[name].read_bytes())
+            for name, to in [("Dockerfile", "Dockerfile"), ("runner.py", "runner.py"), ("generators", "hpe_workload_generators.py")]:
+                (Path(d) / to).write_bytes(BUILD[name].read_bytes())
             docker("build", "-q", "-t", tag, d, timeout=600)
     return tag
 

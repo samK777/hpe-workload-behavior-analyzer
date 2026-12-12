@@ -7,3 +7,4 @@
 *.csv -diff
 # these run inside Linux containers
 backend/workload/* text eol=lf
+src/collection/hpe_workload_generators.py text eol=lf

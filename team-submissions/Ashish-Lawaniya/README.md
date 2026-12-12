@@ -5,7 +5,7 @@ Part of the team's anomaly-detection stage, where each member built a different 
 | File | What it is | Status |
 |---|---|---|
 | [`src/anomaly_detection/hdbscan/v33_hdbscan.py`](../../src/anomaly_detection/hdbscan/v33_hdbscan.py) | V3.3 HDBSCAN anomaly-detection pipeline (Ashish's final script) | completed |
-| [`hdbscan-v3.3-final-report.pdf`](../../docs/anomaly-detection/evidence/hdbscan-v3.3-final-report.pdf) | Ashish's V3.3 documentation: method, clusters, rates, verification | completed |
+| [`hdbscan-report.pdf`](../../docs/anomaly-detection/evidence/hdbscan-report.pdf) | Ashish's V3.3 documentation: method, clusters, rates, verification | completed |
 
 The full run outputs (cluster profiles, quality checks, workload and temporal profiles) are in `results/anomaly-detection/hdbscan-v3.3/`.
 

@@ -6,7 +6,6 @@ The repository contains the original merged system and process telemetry under t
 
 ## Processed data added from the team workspace
 
-- `processed/merged_data_model_ready.csv` — model-ready merged system dataset (24 columns in the supplied file).
 - `processed/ALL_MERGED_PREPROCESSED_V3.csv` — 42,923 observations × 122 columns, 8 workload classes, 216 workload runs, 85 workload IDs, and a run-aware 34,195 / 8,728 split, as documented in the supplied data report.
 
 The V3 dataset includes scaled features, workload/split metadata, and engineered temporal columns. GPU missingness reflects machine/workload availability in the supplied documentation. Different experiments select different subsets and may impute or transform them differently; consult each method report.

@@ -303,7 +303,9 @@ if "workload_type" in df.columns:
 # ==============================================================================
 # 6. EXPORTING STRUCTURED OUTPUTS
 # ==============================================================================
-output_df.to_csv("cluster_size_anomaly_output.csv", index=False)
+# only the keys and the result; every other column is in the dataset (join on run_id + timestamp)
+output_df[["run_id", "timestamp", "machine", "workload_type", "intensity", "split",
+           "cluster_id", "cluster_size", "cluster_size_anomaly"]].to_csv("cluster_size_anomaly_output.csv", index=False)
 results_df.to_csv("clustering_method_comparison.csv", index=False)
 
 # Cluster Summary
