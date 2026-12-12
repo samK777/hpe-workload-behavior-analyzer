@@ -269,9 +269,16 @@ def test_stages_alarm_and_naming():
         st, _, _ = _diag.stages(run, run[m["features_live"]].fillna(m["sentinel"]), "WIN")
         rate[wl] = st.alarm.mean()
     assert rate["normal"] < 0.2 < 0.8 < rate["stress"], rate
-    steady = run.assign(cpu_percent=95.0)
-    st, _, _ = _diag.stages(steady, steady[m["features_live"]].fillna(m["sentinel"]), "WIN")
-    assert "bursty" not in set(st.workload_type[10:]) and st.by_cpu_stress.all()
+    st, _, _ = _diag.stages(run.assign(cpu_percent=95.0), run[m["features_live"]].fillna(m["sentinel"]), "WIN")
+    assert st.by_cpu_stress.all()
+
+
+@_needs_models
+def test_history_features_use_only_the_past_and_one_run():
+    X = _pd.DataFrame({"a_scaled": [1.0, 3.0, 5.0, 100.0], "a_rollmean_scaled": [0.0] * 4})
+    h = _feat.history(X, 2, -999.0, groups=[1, 1, 1, 2])
+    assert h["a_scaled_hmean"].tolist() == [1.0, 2.0, 4.0, 100.0] and h["a_scaled_hmax"].tolist() == [1.0, 3.0, 5.0, 100.0]
+    assert h["a_scaled_hstd"].iloc[3] == -999.0 and "a_rollmean_scaled_hmean" not in h
 
 
 @_needs_models

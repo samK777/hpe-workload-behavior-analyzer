@@ -19,36 +19,46 @@ from app.services import diagnosis, features             # noqa: E402
 
 BEST = Path(__file__).with_name("best_score.json")
 TOLERANCE = 0.005                                        # half a point of noise is not "worse"
-HIGHER_IS_BETTER = {"faults_named": True, "fault_time_caught_WIN": True, "fault_time_caught_MAC": True,
+HIGHER_IS_BETTER = {"faults_named": True, "faults_named_new_session": True, "fault_time_caught_WIN": True, "fault_time_caught_MAC": True,
                     "normal_flagged_WIN": False, "normal_flagged_MAC": False}
 FAULTS = ["bursty", "cpu_intensive", "disk_intensive", "memory_intensive", "network_intensive", "stress"]
+
+
+def held_out(df, X, X_hist, groups):
+    """every row diagnosed by models trained without its group; same settings as train_models.py"""
+    meta, models, y = features.meta(), diagnosis.load(), df.workload_type_encoded
+    info, parts = meta["isolation_forest_normal"], []
+    rf = dict(n_estimators=300, n_jobs=-1, random_state=42, class_weight="balanced")
+    for tr, te in GroupKFold(3).split(X, y, groups):
+        models["rf"] = RandomForestClassifier(**rf).fit(X.iloc[tr], y.iloc[tr])
+        models["rf_history"] = RandomForestClassifier(
+            min_samples_leaf=meta["random_forest_history"]["min_samples_leaf"], **rf).fit(X_hist.iloc[tr], y.iloc[tr])
+        normal = X.iloc[tr][df.workload_type.iloc[tr] == "normal"]
+        models["iso_normal"] = IsolationForest(n_estimators=300, max_samples=0.8, random_state=42, n_jobs=-1).fit(normal)
+        info["threshold"] = float(np.quantile(-models["iso_normal"].score_samples(normal), info["quantile"]))
+        for _, g in df.iloc[te].groupby("run_id", sort=False):
+            st, _, _ = diagnosis.stages(g, X.loc[g.index], g.machine.iloc[0])
+            parts.append(st.assign(true=g.workload_type.values, machine=g.machine.iloc[0]))
+    return pd.concat(parts)
 
 
 def score():
     if not diagnosis.ready():
         sys.exit("models missing: run train_models.py first")
-    meta, models = features.meta(), diagnosis.load()
+    meta = features.meta()
     df = pd.read_csv(config.V3_CSV, low_memory=False)
     X = df[meta["features_live"]].fillna(meta["sentinel"])
-    parts = []
-    for tr, te in GroupKFold(3).split(X, df.workload_type, df.run_id):      # same settings as train_models.py
-        models["rf"] = RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42,
-                                              class_weight="balanced").fit(X.iloc[tr], df.workload_type_encoded.iloc[tr])
-        normal = X.iloc[tr][df.workload_type.iloc[tr] == "normal"]
-        iso = IsolationForest(n_estimators=300, max_samples=0.8, random_state=42, n_jobs=-1).fit(normal)
-        models["iso_normal"] = iso
-        info = meta["isolation_forest_normal"]
-        info["threshold"] = float(np.quantile(-iso.score_samples(normal), info["quantile"]))
-        for _, g in df.iloc[te].groupby("run_id", sort=False):
-            st, _, _ = diagnosis.stages(g, X.loc[g.index], g.machine.iloc[0])
-            parts.append(st.assign(true=g.workload_type.values, machine=g.machine.iloc[0]))
-    d = pd.concat(parts)
-    f = d[d.true != "normal"]
-    out = {"faults_named": float((f.workload_type == f.true).mean())}
+    X_hist = features.history(X, meta["random_forest_history"]["window"], meta["sentinel"], df.run_id)
+    session = df.run_id.str.extract(r"^(.*?_?\d{8}-\d{6})")[0].fillna(df.run_id)     # one recording sitting, many runs
+    d, s7 = held_out(df, X, X_hist, df.run_id), held_out(df, X, X_hist, session)
+    f, f7 = d[d.true != "normal"], s7[s7.true != "normal"]
+    out = {"faults_named": float((f.workload_type == f.true).mean()),
+           "faults_named_new_session": float((f7.workload_type == f7.true).mean())}
     for mc in ["WIN", "MAC"]:
         s = d[d.machine == mc]
         out[f"fault_time_caught_{mc}"] = float(s[s.true.isin(FAULTS)].alarm.mean())
         out[f"normal_flagged_{mc}"] = float(s[s.true == "normal"].alarm.mean())
+    print(f.assign(ok=f.workload_type == f.true).groupby("true").ok.mean().round(2).to_dict())
     return {k: round(v, 4) for k, v in out.items()}
 
 

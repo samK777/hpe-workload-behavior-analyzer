@@ -104,6 +104,15 @@ def build(raw: pd.DataFrame, m=None):
     return pd.DataFrame(out, index=df.index).fillna(m["sentinel"])
 
 
+def history(X, window, sentinel, groups=None):
+    """X plus mean, std and max of each raw feature over the last `window` seconds (never across runs)"""
+    base = [c for c in X.columns if "_roll" not in c]
+    g = X[base].replace(sentinel, np.nan).groupby(np.zeros(len(X)) if groups is None else np.asarray(groups), sort=False)
+    parts = [X] + [g.transform(lambda s, f=f: getattr(s.rolling(window, min_periods=1), f)()).add_suffix(f"_h{f}")
+                   for f in ("mean", "std", "max")]
+    return pd.concat(parts, axis=1).fillna(sentinel)
+
+
 def recent(min_samples=None):
     """(raw rows, live features) for the samples in the buffer, once a full rolling window has been collected"""
     m = meta()

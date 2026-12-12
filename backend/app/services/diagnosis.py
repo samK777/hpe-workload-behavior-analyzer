@@ -5,7 +5,8 @@
        - Random Forest naming disk or stress (and memory, except on macOS: it calls a quiet Mac "memory_intensive")
        - measured CPU stress (3 s mean) at or above THETA, the optimiser's own 0.30 limit
      and it has to hold for 6 of the last 10 seconds, so a single spike is not a problem
-  2. What is it?          Random Forest; cpu_intensive vs bursty is settled by whether CPU stayed high (it mixes them up);
+  2. What is it?          the Random Forest that raised the alarm (disk, stress, memory); for everything else a second
+                          Random Forest that also sees the last 20 s, which tells cpu_intensive from bursty;
                           the answer is the most common name over the alarming seconds
   3. Which fix?           scenario = the optimiser's own SCEN_MAP read backwards, only when stage 1 raised an alarm
 
@@ -23,11 +24,10 @@ from ..core import member2_config_optimizer as m2
 from . import features, telemetry
 
 WORKLOAD_TO_SCENARIO = {wl: sc for sc, wl in m2.SCEN_MAP.items()}
-FILES = {"rf": "random_forest.pkl", "iso_normal": "isolation_forest_normal.pkl", "iso": "isolation_forest.pkl",
+FILES = {"rf": "random_forest.pkl", "rf_history": "random_forest_history.pkl", "iso_normal": "isolation_forest_normal.pkl", "iso": "isolation_forest.pkl",
          "copod": "copod.pkl", "gmm": "gmm.pkl"}
-REQUIRED = ["rf", "iso_normal", "iso", "copod"]
+REQUIRED = ["rf", "rf_history", "iso_normal", "iso", "copod"]
 CPU_MEAN_S = 3                  # samples (1 per second) averaged for the CPU stress check
-STEADY_WINDOW_S, STEADY_CPU = 8, 60.0      # CPU never below 60% for 8 s = cpu_intensive, else bursty (chosen on Windows round 1)
 ALARM_N, ALARM_K = 10, 6    # chosen on held-out V3 runs: normal runs flagged 15% -> 12% (Windows), 6% -> 4% (Mac)
 _models = None
 
@@ -46,7 +46,7 @@ def load():
 
 def ready():
     m = features.meta()
-    return m is not None and "isolation_forest_normal" in m and load() is not None
+    return m is not None and "random_forest_history" in m and load() is not None
 
 
 def this_machine():
@@ -69,8 +69,11 @@ def stages(raw, X, machine):
         "cpu_stress": cpu_stress, "rf_says": says})
     out["alarm_now"] = out.by_isolation_forest | out.by_random_forest | out.by_cpu_stress
     out["alarm"] = out.alarm_now.astype(int).rolling(ALARM_N, min_periods=1).sum() >= ALARM_K
-    steady = (cpu.rolling(STEADY_WINDOW_S, min_periods=5).min() >= STEADY_CPU).to_numpy()
-    name = np.where(np.isin(says, ["cpu_intensive", "bursty"]), np.where(steady, "cpu_intensive", "bursty"), says)
+    h = meta["random_forest_history"]
+    long = np.array([meta["labels"][int(c)] for c in m["rf_history"].classes_])[
+        m["rf_history"].predict_proba(features.history(X, h["window"], meta["sentinel"])).argmax(1)]
+    name = np.where(out.by_random_forest, says, long)
+    out["history_rf_says"] = long
     out["named_now"] = name
     final = []
     for i in range(len(out)):                        # while alarming: the most common name over the alarming seconds
@@ -106,7 +109,7 @@ def diagnose(raw, X, machine=None):
     cv = meta["random_forest"]["cv_groupkfold3"]["live"]
     return {
         "problem": alarm, "alarm_raised_by": reasons, "alarming_seconds": f"{int(window.alarm_now.sum())} of {len(window)}",
-        "workload_type": s.workload_type if alarm else "normal", "classifier_said": s.rf_says, "confidence": round(float(p[order[0]]), 4),
+        "workload_type": s.workload_type if alarm else "normal", "classifier_said": {"last_5s": s.rf_says, "last_20s": s.history_rf_says}, "confidence": round(float(p[order[0]]), 4),
         "probabilities": {labels[i]: round(float(p[i]), 4) for i in order},
         "scenario": WORKLOAD_TO_SCENARIO.get(s.workload_type) if alarm else None,     # None also for normal / gpu workloads
         "severity": None, "not_detectable_here": BLIND_SPOTS.get(machine, []),
@@ -114,7 +117,7 @@ def diagnose(raw, X, machine=None):
                                          "threshold": round(meta["isolation_forest_normal"]["threshold"], 4)},
                     **others,
                     "note": "only isolation_forest can raise an alarm; the others are shown for comparison"},
-        "models": {"classifier": "Random Forest (Ujjwal)", "alarm": "Isolation Forest trained on normal rows (Ujjwal)",
+        "models": {"classifier": "Random Forest + Random Forest with 20 s history (Ujjwal)", "alarm": "Isolation Forest trained on normal rows (Ujjwal)",
                    "compared": ["Isolation Forest on all rows (Ujjwal)", "COPOD (Ujjwal)"] + (["GMM (Avichal)"] if m["gmm"] is not None else []),
                    "classifier_cv_accuracy": round(cv["accuracy_mean"], 4),
                    "classifier_cv_macro_f1": round(cv["macro_f1_mean"], 4),

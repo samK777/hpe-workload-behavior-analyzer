@@ -1,6 +1,7 @@
 """Train once and save Ujjwal's models for the backend (no new modelling, same settings as his scripts):
   - Random Forest   : train_classifiers_groupkfold.py  (300 trees, class_weight=balanced, random_state=42, -999 sentinel)
   - Isolation Forest: anomaly_detection_iforest_copod.py (300 trees, contamination 0.10, max_samples 0.8, random_state 42)
+  - Random Forest with history: same model, plus mean/std/max of each input over the last 20 s, min_samples_leaf 5
   - COPOD           : anomaly_detection_iforest_copod.py (contamination 0.10)
   - Isolation Forest, normal rows only: same settings, but fit on workload_type == normal and cut at the 99th percentile
     of those rows. This is the one /diagnose uses as an alarm: 87% of V3 is load runs, so the version fit on all rows
@@ -37,10 +38,12 @@ from sklearn.model_selection import GroupKFold
 sys.path.insert(0, str(Path(__file__).parent))
 from app import config                                   # noqa: E402
 from app.core import preprocess as pp                    # noqa: E402
+from app.services.features import history                # noqa: E402
 from app.core import gmm_anomaly_detection as gmm_av     # noqa: E402  Avichal's script, unchanged
 
 OUT = Path(__file__).parent / "models"
 SENTINEL = -999.0
+HISTORY_S, HISTORY_LEAF = 20, 5                 # second Random Forest: last 20 s, at least 5 rows per leaf
 NORMAL_QUANTILE = 0.99                          # alarm only above 99% of the team's normal rows
 NOT_LIVE = ["intensity_encoded_scaled", "network_packets_sent_scaled", "network_packets_recv_scaled"]
 
@@ -130,6 +133,14 @@ def main():
     model = rf().fit(X_live, y)
     joblib.dump(model, OUT / "random_forest.pkl", compress=3)
 
+    X_hist = history(X_live, HISTORY_S, SENTINEL, groups)
+    rfh = lambda: RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42, class_weight="balanced",  # noqa
+                                         min_samples_leaf=HISTORY_LEAF)
+    cv["history"] = group_cv(rfh, X_hist, y, groups)
+    print(f"RF GroupKFold(3) history: accuracy {cv['history']['accuracy_mean']:.4f} +/- {cv['history']['accuracy_std']:.4f}, "
+          f"macro F1 {cv['history']['macro_f1_mean']:.4f}")
+    joblib.dump(rfh().fit(X_hist, y), OUT / "random_forest_history.pkl", compress=3)
+
     iso = IsolationForest(n_estimators=300, contamination=0.10, max_samples=0.8, random_state=42, n_jobs=-1).fit(X_live)
     joblib.dump(iso, OUT / "isolation_forest.pkl", compress=3)
     X_normal = X_live[df["workload_type"] == "normal"]
@@ -160,6 +171,8 @@ def main():
                           "cv_groupkfold3": cv, "trained_on": "all rows, live features",
                           "source": "train_classifiers_groupkfold.py (Ujjwal)"},
         "gmm": gmm_meta,
+        "random_forest_history": {"window": HISTORY_S, "min_samples_leaf": HISTORY_LEAF, "cv_groupkfold3": cv["history"],
+                                  "inputs": "live features + mean, std and max of each over the last 20 s"},
         "isolation_forest_normal": {"threshold": iso_n_threshold, "quantile": NORMAL_QUANTILE, "rows": int(len(X_normal)),
                                     "trained_on": "V3 rows with workload_type == normal, live features"},
         "anomaly": anomaly | {"source": "anomaly_detection_iforest_copod.py (Ujjwal)", "contamination": 0.10},

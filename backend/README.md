@@ -56,34 +56,37 @@ These are the only choices made in this backend; each is a setting or a short fu
   `io_cap` → `--blkio-weight` 10..1000; `net_cap` × `NET_BASE_MBIT` (1000) → tc rate limit.
 - **Test workloads:** small Alpine loops standing in for the team's generators.
 - **Auto-watch:** opens an incident when the staged diagnosis alarms or measured stress is above 0.30, 3 checks in a row. No severity is guessed.
-- **Staged rules in /diagnose:** 6 of 10 seconds, CPU at 60% or more for 8 s = cpu_intensive, memory alarm off on macOS.
+- **Staged rules in /diagnose:** 6 of 10 seconds, 20 s of history for naming, memory alarm off on macOS.
 - **Live inputs:** intensity_encoded and the two packet totals are left out (not measurable live).
 
 ## How /diagnose decides
 Each model does the job it did best in the labelled fault test (`eval/fault_test.py`):
 1. **Is something wrong?** Isolation Forest trained on the team's normal rows, or Random Forest naming disk, stress or
    (not on macOS) memory, or CPU stress at or above 0.30. It must hold for 6 of the last 10 seconds.
-2. **What is it?** Random Forest; cpu vs bursty is settled by whether CPU stayed high.
+2. **What is it?** The Random Forest that raised the alarm (disk, stress, memory); for the rest, a second Random Forest that
+   also sees the last 20 seconds, which is what separates cpu from bursty.
 3. **Which fix?** The optimiser scenario for that workload, only when step 1 found a problem.
 
 COPOD, GMM and the Isolation Forest fit on all rows are reported but cannot raise an alarm.
 
 | Checked on | Alarms that were real | Fault time caught | Quiet time flagged | Fault named correctly |
 |---|---|---|---|---|
-| Windows laptop, round 1 (rules chosen here) | 96% | 81% | 1.8% | 81% |
-| Windows laptop, round 2 | 96% | 81% | 2.2% | 82% |
-| Mac (memory rule chosen here) | 94% | 83% | 3.8% | 99% |
+| Windows laptop, round 1 (rules chosen here) | 96% | 81% | 1.8% | 80% |
+| Windows laptop, round 2 | 96% | 81% | 2.2% | 80% |
+| Mac (memory rule chosen here) | 94% | 83% | 3.8% | 97% |
 
 V3 runs the models never saw (GroupKFold(3) on run_id, 216 runs): normal runs flagged 11% of the time on Windows and 3%
-on Mac; naming 64% (Random Forest alone) to 68% (staged).
+on Mac; faults named correctly 75% of the time (Random Forest alone: 64%). On whole recording sessions the models never
+saw, which is closer to a new laptop, it is 65%.
 Known gaps: memory faults on Mac, and network faults on Windows (loopback traffic is not counted there), are missed.
 Both live runs were on battery, one laptop each; a second Windows laptop is still needed as independent proof.
 
-**Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 2 minutes).
+**Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 5 minutes).
 It scores the change on V3 runs the models never saw and fails if anything is worse than `eval/best_score.json`.
 
 ## Waiting for the team (main branch)
-- XGBoost (Avichal) and LightGBM (Arshita) classifiers: not on main yet; `/diagnose` will use whichever classifier scores best
+- XGBoost (Avichal) and LightGBM (Arshita) classifiers: not on main yet. On the same folds they scored below
+  Random Forest (0.510 and 0.525 vs 0.567), so they go in only if they pass `eval/check_best.py`
 - Open anomaly PRs (Arshita KMeans, Ashish HDBSCAN, Eshita): added the same way once merged
 - Member 3 rule checks → `remediation.safety_check()`
 - Team workload generators → replace the stand-in test containers
@@ -96,7 +99,8 @@ Random Forest (train_classifiers_groupkfold.py), Isolation Forest + COPOD (anoma
 - The scaler preprocess.py fitted was never saved; it is rebuilt from the train split and checked against the CSV (max difference 3e-12).
 - Live features: the team collector (`app/core/hpe_collector.py`) + `preprocess.add_rolling_features`, unchanged.
 - 3 inputs left out because a live machine can't supply them: intensity_encoded, network_packets_sent/recv.
-- GroupKFold(3) on run_id: all 54 inputs 0.567 accuracy (matches the reported 0.567); live 51 inputs 0.594, macro F1 0.574.
+- GroupKFold(3) on run_id: all 54 inputs 0.567 accuracy (matches the reported 0.567); live 51 inputs 0.594, macro F1 0.574;
+  with 20 s of history 0.710, macro F1 0.697.
 - GMM (Avichal, `gmm_anomaly_detection.py` with his settings): seed 42, 2,000-row samples, K by BIC (7 with 46 live inputs),
   ROC-AUC vs stress 0.783; threshold = his top-10% cut on the test sample. Rerunning his script on V3 gives the same
   9-draw means as his report (GMM 0.752 vs 0.760, Isolation Forest 0.833 vs 0.836, COPOD 0.720 vs 0.720), but the seed-42

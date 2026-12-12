@@ -45,7 +45,7 @@ def models():
     if m is None:
         raise HTTPException(404, "models not trained yet: run train_models.py")
     return {k: m[k] for k in ["created_at", "dataset", "dataset_md5", "rows", "runs", "labels", "not_live",
-                              "random_forest", "anomaly", "isolation_forest_normal", "versions"] if k in m} | {"gmm": {k: v for k, v in m.get("gmm", {}).items() if k != "features"}} | {"n_features_live": len(m["features_live"])}
+                              "random_forest", "random_forest_history", "anomaly", "isolation_forest_normal", "versions"] if k in m} | {"gmm": {k: v for k, v in m.get("gmm", {}).items() if k != "features"}} | {"n_features_live": len(m["features_live"])}
 
 
 @router.get("/reports")
