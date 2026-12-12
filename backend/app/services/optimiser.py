@@ -1,4 +1,4 @@
-"""Calls Ujjwal's member2_config_optimizer.py (copied unchanged into core/). This file only changes how it is
+"""Calls Ujjwal's member2_config_optimizer.py (src/optimization/config_optimizer/, unchanged). This file only changes how it is
 called: one scenario per request, CSV loaded once, progress reporting, results returned instead of written.
 Every number here comes from the optimiser's built-in simulator, so every result is marked simulated."""
 import csv
@@ -56,6 +56,24 @@ def _predicted(x, sc):
     return {"success": float(o["recovered"][0]), "mttr_s": float(o["t_rec"][0]), "resource_cost": float(o["rc"][0]),
             "collateral": float(o["coll"][0]), "latency": float(o["lat"][0]), "score": float(o["J"][0]),
             "worst_stress_after": float(o["worst_after"][0])}
+
+
+def predict(settings, stress, sigma=0.06):
+    """the simulator's outcome of these settings for any stress, not only the dataset's cases (simulated)"""
+    x = np.array([[float(settings[k]) for k in config.KNOBS]])
+    return _predicted(x, (np.array([stress[r] for r in ("cpu", "memory", "disk", "network")], dtype=float), sigma))
+
+
+def search(stress, sigma=0.06, budget=40, seeds=(0, 1, 2)):
+    """Best settings for a measured stress, chosen the way the full study chose its recommendations: the 5 best trials of each
+    Bayesian search and the formula rule are compared on their average prediction (simulated)"""
+    sc = (np.array([stress[r] for r in ("cpu", "memory", "disk", "network")], dtype=float), sigma)
+    found = [m2.formula_config(sc[0])]
+    for seed in seeds:
+        X, y, _ = m2.run_search("bo", sc, m2.WEIGHTS, budget, seed, [])
+        found += [X[k] for k in np.argsort(y)[:5]]
+    found = [(s, predict(s, stress, sigma)) for s in map(_settings, found)]
+    return min(found, key=lambda f: f[1]["score"])
 
 
 class _TrialLog(list):

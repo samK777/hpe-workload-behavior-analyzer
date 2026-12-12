@@ -1,18 +1,18 @@
-# Samriddhi Kapoor — team submission
+# Samriddhi Kapoor
 
-## Assigned workstream: AI optimization Member 3
+| Work | File | Status |
+|---|---|---|
+| Optimisation Member 3: safety rules, adapters for Members 1 and 2, bounded test trial | [`src/optimization/safe_remediation/`](../../src/optimization/safe_remediation/) | prototype |
+| Proposal and team handoff | [`docs/optimization/evidence/`](../../docs/optimization/evidence/) | proposed |
 
-The December team handoff assigns me Member 3: an LLM-based remediation planning layer and constrained optimization/safety validation. The submitted package is in [`03-optimization-member-3/`](03-optimization-member-3/). It includes the safe-remediation prototype, validation adapters, examples, and bounded synthetic trial records.
+The two adapters are used unchanged by the backend to check every fix.
 
-### Status and limits
-
-- Prototype and bounded synthetic resource-use trial.
-- No LLM provider was called and no production/HPE workload was changed.
+## Limits
+- No LLM provider was called and no production or HPE workload was changed.
 - The trial did not establish service recovery or remediation effectiveness.
-- The package includes cross-member adapters and shared review materials; individual authorship for each file should be confirmed before claiming it.
+- The package includes shared review materials; confirm who wrote each file before claiming it.
 
-## Workstreams not completed by me
+## Not my work
+The November guide also lists Hierarchical Clustering + Isolation Forest and RCA under my name. I did not complete those; please do not credit them to me.
 
-The November assignment guide also lists Hierarchical Clustering + Isolation Forest and RCA under my name. I did not complete those workstreams. Their project artifacts remain in the canonical anomaly-detection and RCA folders, but should not be attributed to me as completed work. Please reassign or mark them pending in the team tracker.
-
-See the [team contribution map](../../docs/team-contributions.md) and [optimization status](../../docs/optimization/README.md).
+See the [contribution map](../../docs/team-contributions.md) and [optimization status](../../docs/optimization/README.md).

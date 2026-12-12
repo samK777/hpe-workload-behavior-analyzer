@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 from sklearn.impute import SimpleImputer
 from sklearn.ensemble import IsolationForest
@@ -8,7 +10,7 @@ import numpy as np
 # ============================================
 
 df = pd.read_csv(
-    "ALL_MERGED_PREPROCESSED_V3.csv",
+    Path(__file__).resolve().parents[3] / "data/processed/ALL_MERGED_PREPROCESSED_V3.csv",
     low_memory=False
 )
 

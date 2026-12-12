@@ -32,4 +32,7 @@ This log records work evidenced by the submitted team files. “Reported” does
 
 - The December handoff identifies Avichal as Member 1, Ujjwal as Member 2, and Samriddhi as Member 3 for optimization work.
 - The supplied package includes simulated recommendation review and one bounded synthetic resource-use trial. It does not establish application recovery or production remediation.
-- Frontend/backend integration and RAG were still discussed as future work in the chat; no implementation artifact was supplied.
+- Every member uploaded their code and results. The K-Means, cluster-size and HDBSCAN figures were reproduced from them.
+- The backend connects classification, anomaly detection, root cause, the two optimisers and the safety rules, and applies fixes to its own test containers.
+- The repository was arranged by project stage, with one copy of each file.
+- Frontend and RAG are still to be done.

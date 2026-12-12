@@ -1,11 +1,11 @@
 # Ashish Lawaniya — team handoff
 
-Part of the team's anomaly-detection stage, where each member built a different detector on the shared V3 dataset: HDBSCAN (Ashish), GMM (Avichal), distance-based (Arshita/Eshita), cluster-size (Eshita), hierarchical + Isolation Forest (Samriddhi) and dendrogram (Ujjwal). Ashish also collected data for the team's shared dataset. This folder holds Ashish's HDBSCAN V3.3 work.
+Part of the team's anomaly-detection stage, where each member built a different detector on the shared V3 dataset: HDBSCAN (Ashish), GMM (Avichal), K-Means distance (Arshita), cluster-size (Eshita) and dendrogram (Ujjwal). Ashish also collected data for the team's shared dataset. This page lists Ashish's HDBSCAN V3.3 work.
 
 | File | What it is | Status |
 |---|---|---|
-| `hdbscan_v33_anomaly_detection.py` | V3.3 HDBSCAN anomaly-detection pipeline (Ashish's final script) | completed |
-| `HDBSCAN_V3.3_Anomaly_Detection_Report.pdf` | Ashish's V3.3 documentation: method, clusters, rates, verification | completed |
+| [`src/anomaly_detection/hdbscan/v33_hdbscan.py`](../../src/anomaly_detection/hdbscan/v33_hdbscan.py) | V3.3 HDBSCAN anomaly-detection pipeline (Ashish's final script) | completed |
+| [`hdbscan-report.pdf`](../../docs/anomaly-detection/evidence/hdbscan-report.pdf) | Ashish's V3.3 documentation: method, clusters, rates, verification | completed |
 
 The full run outputs (cluster profiles, quality checks, workload and temporal profiles) are in `results/anomaly-detection/hdbscan-v3.3/`.
 
