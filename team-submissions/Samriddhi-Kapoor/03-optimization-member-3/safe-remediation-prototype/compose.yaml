@@ -1,0 +1,19 @@
+services:
+  trial:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    mem_limit: 768m
+    pids_limit: 16
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./trial_records:/app/trial_records

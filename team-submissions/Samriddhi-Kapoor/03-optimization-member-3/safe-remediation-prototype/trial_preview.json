@@ -1,0 +1,20 @@
+{
+  "mode": "preview",
+  "plan": {
+    "schema_version": "1.0",
+    "trial_id": "cc7dd9fd-b702-4be8-8464-56cadfe33205",
+    "created_at": "2026-12-09T15:23:46.453076+00:00",
+    "environment": "linux_cgroup_v2_required",
+    "starting_intensity": "medium",
+    "target_intensity": "low",
+    "rollback_intensity": "medium",
+    "duration_seconds_per_stage": 10,
+    "bounded_workload_mib": {
+      "low": 16,
+      "medium": 32
+    },
+    "container_memory_cap_mib": 2048,
+    "minimum_container_headroom_mib": 256,
+    "execution": "not_performed"
+  }
+}
