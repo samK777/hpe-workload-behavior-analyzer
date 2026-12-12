@@ -1,0 +1,12 @@
+# packages for the scripts in src/ (the backend has its own backend/requirements.txt)
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+hdbscan
+pyod
+xgboost
+lightgbm
+reportlab
+psutil

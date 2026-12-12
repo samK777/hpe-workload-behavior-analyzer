@@ -2,6 +2,8 @@
 
 The repository contains the original merged system and process telemetry under this directory. The filenames are `merged_system_metrics.csv` and `merged_process_metrics.csv` (not under a `raw/` subfolder). The process table includes process IDs/names; review sharing permissions before adding further process-level data.
 
+- `runs/mac-run-EXPPROD-MAC-20260905-153033/` — one complete collection run from a Mac (28 runs, 5,600 samples).
+
 ## Processed data added from the team workspace
 
 - `processed/merged_data_model_ready.csv` — model-ready merged system dataset (24 columns in the supplied file).

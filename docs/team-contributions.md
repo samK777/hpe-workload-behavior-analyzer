@@ -1,20 +1,20 @@
-# Team contribution map
+# Who did what
 
-This file records documented workstreams and evidence. Confirm each person's exact contribution before treating an assignment or group-level task as an individual contribution.
+Collection, preprocessing and the shared dataset are joint work. From stage 3 on, each person added their own method.
 
-| Contributor | Work reported or assigned in supplied records | Current repository evidence |
+| Person | Work | Files |
 |---|---|---|
-| Ashish Lawaniya | Shared collection; final HDBSCAN report/verification assignment; RCA-team work reported in handoff | Collection scripts were supplied by the team; V3.3 HDBSCAN source and outputs are included. Ashish's final script and V3.3 report are in `team-submissions/Ashish-Lawaniya/`. |
-| Avichal Khanna | GMM experiment; optimization Member 1 in December handoff | GMM report exists in chat but source/results are not included in the local folder. Member 1 outputs are represented in the safe-remediation package; original optimizer source is not included. |
-| Arshita | Distance-based method in November assignment guide | Report supplied. Earlier September 30 chat names Eshita for distance-based work; confirm owner before final attribution. Source script not supplied. |
-| Eshita | Cluster-size method and Grafana in November assignment guide; shared collection | Cluster-size report supplied. Earlier chat conflicts on distance-based ownership. Grafana screenshot/dashboard export not supplied. |
-| Ujjwal Kalra | Dendrogram method and Grafana; optimization Member 2 in December handoff | Final collection and preprocessing scripts (team work), Random Forest classification, dendrogram and Isolation Forest/COPOD anomaly detection, remediation demo, and Member 2 optimizer with full trial log (simulated) in `team-submissions/Ujjwal-Kalra/`. |
-| Samriddhi Kapoor | AI optimization Member 3: LLM-based remediation planning and constrained optimization/safety validation (December handoff). | Prototype and bounded synthetic trial package is included. Samriddhi confirms she did not complete the Hierarchical + Isolation Forest or RCA workstreams listed under her name in the November guide; do not credit those artifacts to her as completed work. |
+| Arshita | K-Means distance anomaly detection, root-cause table; LightGBM classifier (compared in the team report, code not uploaded) | [list](../team-submissions/Arshita/README.md) |
+| Ashish Lawaniya | HDBSCAN V3.3 anomaly detection | [list](../team-submissions/Ashish-Lawaniya/README.md) |
+| Avichal Khanna | GMM anomaly detection; optimisation Member 1 (learned actions); XGBoost classifier (compared in the team report, code not uploaded) | [list](../team-submissions/Avichal-Khanna/README.md) |
+| Eshita | Cluster-size anomaly detection, explanations of the 430 strongest anomalies, Grafana dashboards of the dataset | [list](../team-submissions/Eshita/README.md) |
+| Samriddhi Kapoor | Optimisation Member 3: safety rules and bounded test trial | [list](../team-submissions/Samriddhi-Kapoor/README.md) |
+| Ujjwal Kalra | Random Forest, dendrogram, Isolation Forest and COPOD; optimisation Member 2 (configuration search); live Grafana telemetry; backend | [list](../team-submissions/Ujjwal-Kalra/README.md) |
 
-## Shared work
+## Owner to be confirmed
+- Hierarchical clustering + Isolation Forest (`src/anomaly_detection/hierarchical_isolation_forest/`) and the V3.3 root-cause tables (`results/root-cause-analysis/v3.3/`). The November guide lists them under Samriddhi, who has confirmed they are not their work.
+- The earlier distance-based report (`docs/anomaly-detection/evidence/distance-based-report.pdf`): an early chat names Eshita, the November guide names Arshita, and the code was uploaded by Arshita.
 
-The earlier tracker lists Ashish, Samriddhi, Arshita, Ujjwal, and Eshita for workload generation and system/process data collection; Eshita and Ujjwal for Grafana setup and visualizations. Confirm personal roles, dates, and evidence before adding individual claims. Avichal's collection contribution was not established in the supplied tracker.
-
-## Evidence status
-
-Use **completed**, **prototype**, **simulated**, **proposed**, or **pending evidence**. Every reported number should link to the exact source script/notebook and output. See each person's `team-submissions/<Name>/README.md` for the handoff checklist.
+## Not uploaded
+- XGBoost and LightGBM classifier code.
+- Avichal's original optimiser source and log. Its 18 recommended actions were rebuilt by Samriddhi from the supplied script.

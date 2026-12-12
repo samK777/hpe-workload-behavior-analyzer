@@ -1,21 +1,26 @@
-# Contributing project work
+# Contributing
 
-## How to submit work
+1. Create a branch from `main`.
+2. Put each file in the folder for its stage, once:
 
-1. Choose the matching folder under `team-submissions/<Name>/` and add a short README describing the files and the canonical project area they belong in.
-2. Include source code or notebook, report, output tables/figures, dataset version, run settings, random seeds, and evaluation method when available.
-3. State whether the work is **completed**, **prototype**, **simulated**, **proposed**, or **pending evidence**. Do not estimate missing numbers.
-4. Create a branch and pull request. The integrator will review it, reconcile conflicting results, and move approved files into `src/`, `docs/`, `data/`, or `results/`.
-5. Update `docs/team-contributions.md` with the artifact links and verified contribution.
+| File | Folder |
+|---|---|
+| code or notebook | `src/<stage>/`, or `src/anomaly_detection/<method>/` for a detector |
+| report (PDF, Word) | `docs/<stage>/evidence/` |
+| output tables | `results/<stage>/<method>/` |
+| datasets | `data/`, described in `data/README.md` |
 
-## Recommended experiment report fields
+3. Add a line for it in `team-submissions/<Your-Name>/README.md`.
+4. Open a pull request. Someone else on the team checks it before it is merged.
 
-Objective; source dataset and version; rows/columns and sample design; preprocessing and feature selection; method and parameters; split, seed, threshold, and evaluation protocol; results with denominators; figures; interpretation; limitations; reproduction instructions; source and output paths.
+Use names without spaces. Read the dataset from `data/processed/` with a path relative to the script, not one from your own machine.
+
+Some backend files are copies of scripts in `src/` (`backend/app/core/`). If you change one of those scripts, copy it there too; a test tells you when they differ.
+
+## In a report
+Objective; dataset version; rows and columns used; preprocessing and features; method and parameters; split, seed and threshold; results with denominators; limitations; how to run it again. State whether the work is **completed**, **prototype**, **simulated**, **proposed** or **pending evidence**. Do not estimate missing numbers.
 
 ## Keep out of the repository
-
-- WhatsApp exports, chat screenshots, personal media, `.DS_Store`, `.venv`, `__pycache__`, credentials, and unrelated files.
-- New raw telemetry or process identifiers until the team has checked that public sharing is appropriate.
-- Results that cannot be traced to a script, notebook, report, or recorded run.
-
-Keep the README and progress log as summaries. Put technical detail in the stage-specific documentation and link the evidence.
+- Chat exports, personal media, `.DS_Store`, `.venv`, `__pycache__`, credentials.
+- New raw telemetry or process identifiers until the team has agreed they may be public.
+- Results that cannot be traced to a script, report or recorded run.
