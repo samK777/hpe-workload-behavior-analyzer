@@ -3,8 +3,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
-from . import config
+from . import config, errors
 from .routes import fix, optimise, system
 from .services import diagnosis, features, optimiser
 from .services.watcher import watcher
@@ -23,7 +24,14 @@ async def lifespan(app):
     watcher.stop()
 
 
-app = FastAPI(title="HPE Workload Analyser - Optimisation Agent", version="0.1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(title="HPE Workload Analyser", version="1.0.0", lifespan=lifespan,
+              description="Watches a machine, says what is wrong and why, and fixes it with rollback. How to connect a frontend: backend/API.md")
+errors.install(app)
+app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_origin_regex=config.CORS_LOCAL, allow_methods=["*"], allow_headers=["*"])
 for r in (system.router, optimise.router, fix.router):
     app.include_router(r)
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/docs")

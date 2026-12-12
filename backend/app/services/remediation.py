@@ -1,277 +1,204 @@
-"""Applying fixes for real, on Docker test containers (Colima). Safety check -> save current limits -> apply ->
-measure up to HORIZON s -> keep if the worst stress drops below THETA, otherwise roll back.
-Only containers started by the agent (label hpe.agent=1) are ever touched. Nothing changes unless AUTO_APPLY=true.
-Results here are real measurements (simulated: false). Member 3's rule checks plug into safety_check() later."""
-import json
-import shutil
-import subprocess
+"""Applying a fix for real to one of the agent's own Docker containers:
+safety check -> save the current limits -> apply -> measure for up to HORIZON s -> keep, or roll back.
+Kept = the worst stress stays below THETA for STEADY measurements in a row. Nothing changes unless AUTO_APPLY=true.
+Results here are real measurements (simulated: false).
+
+What a cap means is the optimiser's own definition: the stress left on a resource is stress x cap. So each limit is set at the
+reading that has that stress, and a resource that is not under stress is left alone."""
+import threading
 import time
 
-from .. import config
+from .. import config, jobs
 from ..db import now, store
-from . import telemetry
+from . import containers as c, telemetry
+from .containers import DockerError
+from .safety import check_settings
 
-IMAGE = "alpine:3.20"
-WORKLOADS = {   # small stand-ins until the team's generators are wired in
-    "cpu": "n=$(nproc); for i in $(seq $n); do (while :; do :; done) & done; wait",
-    "memory": "dd if=/dev/zero of=/dev/shm/fill bs=1M count={mb} 2>/dev/null; sleep infinity",
-    "disk": "while :; do dd if=/dev/zero of=/tmp/f bs=1M count=256 conv=fsync 2>/dev/null; rm -f /tmp/f; done",
-    "network": "gw=$(ip route | awk '/default/{{print $3}}'); "
-               "while :; do head -c 50000000 /dev/zero | nc -u -w1 $gw 9 2>/dev/null; done",
-}
-TC_IMAGE = "hpe-agent-tc"          # tiny alpine + iproute2, built on first use; run in the container's network
-TC_DOCKERFILE = "FROM alpine:3.20\nRUN apk add --no-cache iproute2\n"
-ENFORCED = {"cpu_cap": "docker update --cpus", "mem_cap": "docker update --memory", "io_cap": "docker update --blkio-weight",
-            "net_cap": "tc tbf bandwidth limit on the container's eth0"}
-NOT_ENFORCED = {"workers": "the test containers have no worker pool yet (team generators)",
-                "priority": "not mapped to a container setting yet"}
+STEADY = 3
+SHED_S = 15                  # how long a program gets to give memory back before the limit is set
+ENFORCED = {"cpu_cap": "docker update --cpus", "mem_cap": "the program is told to give memory back, then docker update --memory",
+            "io_cap": "cgroup io.max on the container", "net_cap": "tc bandwidth limit on the container's eth0",
+            "workers": "number of worker processes (cpu, bursty, disk and stress workloads)",
+            "priority": "docker update --cpu-shares: priority of normal work, so the container gets less"}
+_busy, _lock = set(), threading.Lock()
+left_alone = set()           # a person undid the fix here: auto mode does not try again
 
 
-class DockerError(RuntimeError):
+class Busy(RuntimeError):
     pass
 
 
-def _docker(*args, check=True, stdin=None):
-    if not shutil.which("docker"):
-        raise DockerError("docker CLI not found (brew install docker colima; colima start)")
-    r = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=180, input=stdin)
-    if check and r.returncode != 0:
-        raise DockerError(r.stderr.strip() or r.stdout.strip())
-    return r.stdout.strip()
+def is_busy(container):
+    return container in _busy
 
 
-def docker_status():
-    try:
-        info = json.loads(_docker("info", "--format", "{{json .}}"))
-        return {"available": True, "cpus": info["NCPU"], "memory_bytes": info["MemTotal"],
-                "server_version": info["ServerVersion"], "cgroup": info.get("CgroupVersion")}
-    except Exception as e:
-        return {"available": False, "error": str(e)}
+def plan(settings, before, host, kind=None):
+    """knob -> {"unit", "value"}, or {"skip": why} when a knob changes nothing here. The disk limit is per direction (read, write),
+    so each gets half."""
+    r, out = before["readings"], {}
+    knobs = {"cpu": "cpu_cap", "memory": "mem_cap", "disk": "io_cap", "network": "net_cap"}
+    cpu, mem, disk, pkts = (telemetry.level(res, settings[k] * before[res]) for res, k in knobs.items())
+    size = r["network_mbps"] * 1e6 / r["network_packets_per_s"] if r["network_packets_per_s"] else 1500
+    values = {"cpu_cap": ("cpus", max(round(cpu / 100 * host["cpus"], 2), 0.05)),
+              "mem_cap": ("bytes", max(int(mem / 100 * host["memory_bytes"]), 64 * 1024 ** 2)),
+              "io_cap": ("bytes_per_s", int(disk * 1e6 / 2)), "net_cap": ("kbit_per_s", max(int(pkts * size * 8 / 1000), 64))}
+    for res, knob in knobs.items():
+        unit, v = values[knob]
+        why = "cap is 1.0, nothing to limit" if settings[knob] >= 0.999 else f"{res} is not under stress" if before[res] <= 0 else None
+        out[knob] = {"skip": why} if why else {"unit": unit, "value": v}
+    out["workers"] = {"unit": "processes", "value": int(settings["workers"])} if kind in c.POOL_KINDS else \
+        {"skip": f"a {kind or 'plain'} workload has no pool of workers"}
+    out["priority"] = {"unit": "cpu_shares", "value": max(2, round(1024 * (1 - settings["priority"])))}
+    return out
 
 
-def _host():
-    s = docker_status()
-    if not s["available"]:
-        raise DockerError(s["error"])
-    return s
+def _memory(container, limit):
+    """ask the program to shrink first: a limit below what it uses would get it killed at once"""
+    used = lambda: c._raw_stats(container)["mem_bytes"]                              # noqa: E731
+    if used() > limit * 0.95:
+        c.control(container, "memory_mb", max(limit * 0.85 / 1024 ** 2, 1))
+        t0 = time.time()
+        while used() > limit * 0.95:
+            if time.time() - t0 > SHED_S:
+                raise DockerError("the program did not give memory back, so the limit was not set (it would have been killed)")
+            time.sleep(0.5)
+    c.docker("update", "--memory", str(limit), "--memory-swap", str(limit), container)
+    return f"docker update --memory {limit / 1024 ** 2:.0f} MiB"
 
 
-# ------------------------------------------------------------------ test workloads (agent-owned containers)
-def start_workload(kind, memory_mb=600):
-    if kind not in WORKLOADS:
-        raise ValueError(f"kind must be one of {list(WORKLOADS)}")
-    cmd = WORKLOADS[kind].format(mb=memory_mb)
-    args = ["run", "-d", "--label", f"{config.AGENT_LABEL}=1", "--label", f"hpe.kind={kind}"]
-    if kind == "memory":
-        args += ["--shm-size", f"{memory_mb + 64}m"]
-    cid = _docker(*args, IMAGE, "sh", "-c", cmd)
-    return {"container": cid[:12], "kind": kind, "image": IMAGE}
+def _set(container, knob, v):
+    if knob == "cpu_cap":
+        c.docker("update", "--cpus", str(v), container)
+        return f"docker update --cpus {v}"
+    if knob == "mem_cap":
+        return _memory(container, v)
+    if knob == "io_cap":
+        return c.limit_disk(container, v)
+    if knob == "net_cap":
+        return c.limit_network(container, v)
+    if knob == "workers":
+        c.control(container, "workers", v)
+        return f"{v} worker processes"
+    c.docker("update", "--cpu-shares", str(v), container)
+    return f"docker update --cpu-shares {v}"
 
 
-def list_workloads():
-    out = _docker("ps", "-a", "--filter", f"label={config.AGENT_LABEL}=1", "--format", "{{json .}}")
-    rows = [json.loads(line) for line in out.splitlines() if line.strip()]
-    return [{"container": r["ID"], "name": r["Names"], "status": r["Status"], "state": r.get("State"),
-             "kind": dict(kv.split("=", 1) for kv in r["Labels"].split(",") if "=" in kv).get("hpe.kind")}
-            for r in rows]
-
-
-def stop_workload(container):
-    _owned(container)
-    _docker("rm", "-f", container)
-    return {"container": container, "removed": True}
-
-
-def _owned(container):
-    labels = _docker("inspect", "--format", "{{json .Config.Labels}}", container)
-    if json.loads(labels or "{}").get(config.AGENT_LABEL) != "1":
-        raise PermissionError(f"{container} was not started by the agent; refusing to touch it")
-
-
-def _running(container):
-    return _docker("inspect", "--format", "{{.State.Running}}", container, check=False) == "true"
-
-
-# ------------------------------------------------------------------ measuring
-def _bytes(s):
-    s = s.strip()
-    units = {"B": 1, "kB": 1e3, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12,
-             "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}
-    for u in sorted(units, key=len, reverse=True):
-        if s.endswith(u):
-            return float(s[: -len(u)]) * units[u]
-    return float(s or 0)
-
-
-def _packets(container):
-    out = _docker("exec", container, "cat", "/sys/class/net/eth0/statistics/tx_packets",
-                  "/sys/class/net/eth0/statistics/rx_packets", check=False)
-    try:
-        return sum(int(x) for x in out.split())
-    except ValueError:
-        return 0
-
-
-def _raw_stats(container):
-    out = _docker("stats", "--no-stream", "--format", "{{json .}}", container)
-    d = json.loads(out)
-    used = _bytes(d["MemUsage"].split("/")[0])
-    rd, wr = (_bytes(x) for x in d["BlockIO"].split("/"))
-    return {"t": time.time(), "cpu": float(d["CPUPerc"].rstrip("%") or 0), "mem_bytes": used, "block": rd + wr,
-            "pkts": _packets(container)}
-
-
-def measure(container, host=None, gap=1.0):
-    """stress of one container on the optimiser's 0..1 scale (CPU and memory as a share of the Colima VM)"""
-    host = host or _host()
-    a = _raw_stats(container)
-    time.sleep(gap)
-    b = _raw_stats(container)
-    dt = max(b["t"] - a["t"], 1e-3)
-    disk_mbps = max(b["block"] - a["block"], 0) / 1e6 / dt
-    pkts = max(b["pkts"] - a["pkts"], 0) / dt
-    cpu_pct = b["cpu"] / host["cpus"]                       # docker reports 100% per core
-    mem_pct = 100 * b["mem_bytes"] / host["memory_bytes"]
-    s = telemetry.scale(cpu_pct, mem_pct, disk_mbps, pkts)
-    s["readings"] = {"cpu_percent_of_vm": round(cpu_pct, 2), "memory_percent_of_vm": round(mem_pct, 2),
-                     "memory_mb": round(b["mem_bytes"] / 1e6, 1), "disk_mbps": round(disk_mbps, 2),
-                     "network_packets_per_s": round(pkts)}
-    return s
-
-
-# ------------------------------------------------------------------ safety, apply, rollback
-def safety_check(settings):
-    """inside the LO/HI safe ranges for every knob (same ranges as Member 3). Out of range = refused, not clipped."""
-    problems = []
-    for k, lo, hi in zip(config.KNOBS, config.LO, config.HI):
-        if k not in settings:
-            problems.append(f"{k} missing")
-        elif not lo <= float(settings[k]) <= hi:
-            problems.append(f"{k}={settings[k]} outside [{lo}, {hi}]")
-    return {"passed": not problems, "problems": problems}
-
-
-def _tc(container, *args, check=True):
-    """run tc inside the container's network namespace from a helper container (the workload needs no tc)"""
-    if not _docker("images", "-q", TC_IMAGE):
-        _docker("build", "-q", "-t", TC_IMAGE, "-", stdin=TC_DOCKERFILE)
-    return _docker("run", "--rm", "--net", f"container:{container}", "--cap-add", "NET_ADMIN", TC_IMAGE,
-                   "tc", *args, check=check)
-
-
-def _limits(container):
-    h = json.loads(_docker("inspect", "--format", "{{json .HostConfig}}", container))
-    return {"NanoCpus": h.get("NanoCpus", 0), "Memory": h.get("Memory", 0),
-            "MemorySwap": h.get("MemorySwap", 0), "BlkioWeight": h.get("BlkioWeight", 0)}
-
-
-def _plan(settings, host, mem_now):
-    cpus = max(round(settings["cpu_cap"] * host["cpus"], 2), 0.01)
-    mem = max(int(settings["mem_cap"] * mem_now), 16 * 1024 ** 2)
-    weight = int(round(10 + settings["io_cap"] * 990))
-    mbit = max(round(settings["net_cap"] * config.NET_BASE_MBIT), 1)
-    return [("cpu_cap", ["update", "--cpus", str(cpus)]),
-            ("mem_cap", ["update", "--memory", str(mem), "--memory-swap", str(mem)]),
-            ("io_cap", ["update", "--blkio-weight", str(weight)]),
-            ("net_cap", ["tc", "qdisc", "replace", "dev", "eth0", "root", "tbf", "rate", f"{mbit}mbit",
-                         "burst", "32kbit", "latency", "400ms"])]
+def start_fix(container, settings, scenario, severity, source, incident_id=None):
+    """apply_fix as a background job"""
+    return jobs.submit("fix", {"container": container, "settings": settings, "source": source, "auto_apply": config.AUTO_APPLY},
+                       lambda p, progress: apply_fix(container, settings, scenario, severity, source, progress, incident_id), simulated=False)
 
 
 def apply_fix(container, settings, scenario=None, severity=None, source=None, progress=None, incident_id=None):
-    """Runs as a background job when AUTO_APPLY is on. Returns the measured outcome."""
-    check = safety_check(settings)
+    """Runs as a background job. Returns the measured outcome; a dry run when AUTO_APPLY is off."""
+    check = check_settings(settings)
     if not check["passed"]:
         return {"applied": False, "safety_check": check, "simulated": False}
-    _owned(container)
-    host = _host()
-    before = measure(container, host)
-    plan = _plan(settings, host, before["readings"]["memory_mb"] * 1e6)
+    kind = c.owned(container).get("hpe.kind")
+    container = c.docker("inspect", "--format", "{{.Id}}", container)[:12]           # one name per container, whatever the caller used
+    with _lock:
+        if container in _busy:
+            raise Busy(f"another fix is already running on {container}")
+        _busy.add(container)
+    try:
+        return _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id)
+    finally:
+        _busy.discard(container)
+
+
+def _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id):
+    host = c.host()
+    before = c.peak(container, host)
+    steps = plan(settings, before, host, kind)
+    skipped = {k: s["skip"] for k, s in steps.items() if "skip" in s}
     if not config.AUTO_APPLY:
-        return {"applied": False, "dry_run": True, "safety_check": check, "stress_before": before,
-                "would_run": [" ".join(["docker", *a, container] if a[0] == "update" else ["tc", *a[1:], "(in", container + ")"])
-                              for _, a in plan],
-                "not_enforced": NOT_ENFORCED, "simulated": False,
+        return {"applied": False, "dry_run": True, "safety_check": check, "settings": settings, "stress_before": before,
+                "would_set": {k: s for k, s in steps.items() if "skip" not in s}, "skipped": skipped, "simulated": False,
                 "note": "AUTO_APPLY is off, so nothing was changed"}
 
-    previous = _limits(container)
+    previous = c.limits(container) | {"workers": c.control(container, "workers")}
     fix = store.insert("fixes", {"incident_id": incident_id, "container": container, "scenario": scenario, "severity": severity,
-                                 "source": source, "settings": settings, "previous": previous,
-                                 "status": "applying", "stress_before": before["worst"], "simulated": False})
-    enforced, errors = {}, {}
-    t0 = time.time()
-    for knob, args in plan:
-        try:
-            if args[0] == "update":
-                _docker(*args, container)
-            else:
-                _tc(container, *args[1:])
-            enforced[knob] = " ".join(args)
-        except DockerError as e:
-            errors[knob] = str(e)
-
-    # measure until recovered or HORIZON
-    after, recovered, crashed, history = None, False, False, []
-    while time.time() - t0 < config.HORIZON:
-        if not _running(container):
-            crashed = True
-            break
-        after = measure(container, host, gap=min(config.MEASURE_EVERY, 1.0))
-        history.append({"t_s": round(time.time() - t0, 1), "worst": round(after["worst"], 4)})
-        if progress:
-            progress(int(time.time() - t0), int(config.HORIZON))
-        if after["worst"] < config.THETA:
-            recovered = True
-            break
-        time.sleep(max(config.MEASURE_EVERY - 1.0, 0))
-    recovery = round(time.time() - t0, 1) if recovered else None
-
-    result = {"applied": True, "fix_id": fix["id"], "container": container, "safety_check": check,
-              "settings": settings, "enforced": enforced, "enforce_errors": errors, "not_enforced": NOT_ENFORCED,
-              "stress_before": before, "stress_after": after, "history": history,
-              "recovered": recovered, "crashed": crashed, "recovery_time_s": recovery, "simulated": False}
+                                 "source": source, "settings": settings, "previous": previous, "status": "applying",
+                                 "stress_before": before["worst"], "simulated": False})
+    enforced, errors, history = {}, {}, []
+    after, low, crashed, t0 = None, 0, False, time.time()
+    recovery, problem = None, None
+    try:
+        for knob, s in steps.items():
+            if "skip" not in s:
+                try:
+                    enforced[knob] = _set(container, knob, s["value"])
+                except DockerError as e:
+                    errors[knob] = str(e)
+        while time.time() - t0 < config.HORIZON and low < STEADY:
+            after = c.measure(container, host)
+            t = round(time.time() - t0, 1)
+            history.append({"t_s": t, **{r: round(after[r], 4) for r in telemetry.RESOURCES + ["worst"]}})
+            low = low + 1 if after["worst"] < config.THETA else 0
+            if low == 1:
+                recovery = t
+            if progress:
+                progress(int(t), int(config.HORIZON))
+            time.sleep(max(config.MEASURE_EVERY - 1.0, 0))
+    except Exception as e:                        # whatever happens, never leave a half-applied fix behind
+        problem, low = f"{type(e).__name__}: {e}", 0
+    crashed = not c.running(container)
+    recovered = low >= STEADY and not crashed
+    result = {"applied": True, "fix_id": fix["id"], "container": container, "safety_check": check, "settings": settings,
+              "enforced": enforced, "enforce_errors": errors, "skipped": skipped, "stress_before": before, "stress_after": after,
+              "history": history, "recovered": recovered, "crashed": crashed, "recovery_time_s": recovery if recovered else None,
+              "simulated": False}
+    done = {"enforced": enforced, "recovered": recovered, "stress_after": after["worst"] if after else None, "finished_at": now()}
     if recovered:
-        store.update("fixes", fix["id"], {"status": "kept", "stress_after": after["worst"], "recovered": True,
-                                          "recovery_time_s": recovery, "enforced": enforced, "finished_at": now()})
+        store.update("fixes", fix["id"], {**done, "status": "kept", "recovery_time_s": recovery})
     else:
-        reason = "container crashed" if crashed else f"not recovered within {config.HORIZON:.0f}s"
+        reason = "container crashed" if crashed else problem or f"not recovered within {config.HORIZON:.0f}s"
         result["rollback"] = rollback(fix["id"], reason)
-        store.update("fixes", fix["id"], {"status": "rolled_back", "recovered": False, "enforced": enforced,
-                                          "stress_after": after["worst"] if after else None, "finished_at": now()})
+        store.update("fixes", fix["id"], done)
     return result
 
 
-def rollback(fix_id, reason="requested"):
+REQUESTED, UNDO = "requested", "undo requested"
+
+
+def rollback(fix_id, reason=REQUESTED):
     fix = store.get("fixes", fix_id)
     if fix is None:
         raise KeyError(f"no fix {fix_id}")
-    container, prev = fix["container"], fix["previous"]
-    restored = {}
-    if _docker("inspect", container, check=False):
-        host = _host()
-        mem = prev["Memory"] or host["memory_bytes"]          # 0 means "no limit": restore to the whole VM
+    if reason in (REQUESTED, UNDO):
+        left_alone.add(fix["container"])
+    if fix["status"] == "rolled_back":
+        raise Busy(f"fix {fix_id} was already rolled back")
+    container, prev, restored = fix["container"], fix["previous"], {}
+    if c.docker("inspect", "--type", "container", container, check=False) in ("", "[]"):
+        restored["container"] = "no longer exists, nothing to restore"
+    else:
+        c.owned(container)
+        host, up = c.host(), c.running(container)
+        mem = prev["Memory"] or host["memory_bytes"]                                 # 0 means "no limit": the whole Docker machine
         swap = prev["MemorySwap"] if prev["MemorySwap"] and prev["MemorySwap"] > 0 else None
-        mem_args = ["--memory", str(mem), "--memory-swap", str(swap or mem)]   # swap must be >= memory first
-        for knob, args in [("cpu_cap", ["--cpus", str(prev["NanoCpus"] / 1e9 if prev["NanoCpus"] else host["cpus"])]),
-                           ("mem_cap", mem_args),
-                           ("mem_swap", None if swap else ["--memory-swap", "-1"]),
-                           ("io_cap", ["--blkio-weight", str(prev["BlkioWeight"] or 500)])]:
-            if args is None:
-                continue
+        steps = {"cpu_cap": lambda: c.docker("update", "--cpus", str(prev["NanoCpus"] / 1e9 if prev["NanoCpus"] else host["cpus"]), container),
+                 "mem_cap": lambda: c.docker("update", "--memory", str(mem), "--memory-swap", str(swap or mem), container),
+                 "priority": lambda: c.docker("update", "--cpu-shares", str(prev.get("CpuShares") or 1024), container)}
+        if not swap:
+            steps["mem_swap"] = lambda: c.docker("update", "--memory-swap", "-1", container)
+        if up:                                                                       # these live in the running container
+            steps |= {"io_cap": lambda: c.limit_disk(container, "max"), "net_cap": lambda: c.unlimit_network(container),
+                      "memory_mb": lambda: c.control(container, "memory_mb", "")}
+            if prev.get("workers"):
+                steps["workers"] = lambda: c.control(container, "workers", prev["workers"])
+        for k, step in steps.items():
             try:
-                _docker("update", *args, container)
-                restored[knob] = " ".join(args)
+                step()
+                restored[k] = "as before the fix"
             except DockerError as e:
-                restored[knob] = f"failed: {e}"
-        if "net_cap" in (fix.get("enforced") or {}) or fix["status"] == "applying":
-            out = _tc(container, "qdisc", "del", "dev", "eth0", "root", check=False)
-            restored["net_cap"] = "tc qdisc del dev eth0 root" + (f" ({out})" if out else "")
+                restored[k] = f"failed: {e}"
     row = store.insert("rollbacks", {"fix_id": fix_id, "container": container, "reason": reason, "restored": restored})
     store.update("fixes", fix_id, {"status": "rolled_back"})
     return row
 
 
 def rollback_last():
-    fixes = [f for f in store.list("fixes", limit=20) if f["status"] in ("kept", "applying")]
-    if not fixes:
-        return None
-    return rollback(fixes[0]["id"], "undo requested")
+    """undo the newest fix that is still in place"""
+    fix = next((f for f in store.list("fixes", limit=100) if f["status"] == "kept"), None)
+    return rollback(fix["id"], UNDO) if fix else None

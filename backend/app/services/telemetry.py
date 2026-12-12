@@ -7,6 +7,8 @@ import psutil
 
 from . import optimiser
 
+RESOURCES = ["cpu", "memory", "disk", "network"]
+
 
 def snapshot(interval=1.0):
     d0, n0 = psutil.disk_io_counters(), psutil.net_io_counters()
@@ -45,6 +47,14 @@ def scale(cpu_percent, memory_percent, disk_mbps, packets_per_s):
     out["worst"] = max(out.values())
     out["worst_resource"] = max(live, key=lambda k: out[k])
     return out
+
+
+def level(resource, stress):
+    """the reading at which this resource has this stress: scale() backwards (%, %, MB/s, packets/s)"""
+    _, meta = optimiser.load_scenarios()
+    healthy, worst = meta["healthy"][resource], meta["worst"][resource]
+    v = healthy + stress * (worst - healthy)
+    return 10 ** v if resource == "network" else v
 
 
 def top_processes(n=5):
