@@ -1,0 +1,65 @@
+# Temporary: runs the one-command Windows fault test (short mode, nothing uploaded) on GitHub's Windows machines.
+name: windows-check
+on:
+  push:
+    branches: [ujjwal/backend]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: python installed, os: windows-latest, hide_python: "0", home: ""}
+          - {name: no python and unusual user folder, os: windows-2022, hide_python: "1", home: 'C:\Users\Test Üser'}
+          - {name: windows 11, os: windows-11-arm, hide_python: "1", home: ""}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      FAULT_TEST_SHORT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait until GitHub serves this version of the script
+        shell: pwsh
+        run: |
+          $want = (Get-Content -Raw backend/eval/run_windows.ps1) -replace "`r",""
+          for ($i = 0; $i -lt 40; $i++) {
+            $got = (Invoke-RestMethod "https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1") -replace "`r",""
+            if ($got.Trim() -eq $want.Trim()) { "served"; exit 0 }
+            Start-Sleep 10
+          }
+          throw "old version still served"
+      - name: Hide Python
+        if: matrix.hide_python == '1'
+        shell: pwsh
+        run: |
+          foreach ($d in "C:\hostedtoolcache\windows\Python", "C:\Windows\py.exe", "C:\Windows\pyw.exe") { if (Test-Path $d) { Rename-Item $d "$(Split-Path $d -Leaf).hidden" } }
+          $keep = ($env:PATH -split ";" | Where-Object { $_ -and -not ((Test-Path "$_\python.exe") -or (Test-Path "$_\py.exe")) }) -join ";"
+          "PATH=$keep" >> $env:GITHUB_ENV
+      - name: Set the user folder
+        if: matrix.home != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "${{ matrix.home }}" | Out-Null
+          "USERPROFILE=${{ matrix.home }}" >> $env:GITHUB_ENV
+      - name: The exact command people run
+        shell: cmd
+        run: powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
+      - name: Check the outcome
+        shell: pwsh
+        run: |
+          $w = Join-Path $env:USERPROFILE "hpe-fault-test"
+          $log = Get-Content -Raw (Join-Path $w "run_log.txt")
+          $csv = Get-ChildItem $w -Recurse -Filter "run_win_*.csv" | Where-Object Name -notmatch "_round" | Select-Object -Last 1
+          Import-Csv $csv.FullName | Group-Object fault, intensity, phase | ForEach-Object {
+            $m = $_.Group | Measure-Object -Property network_rx_mbps -Average
+            $c = $_.Group | Measure-Object -Property cpu_percent -Average
+            "{0,-45} n={1,-4} rx={2:n2} cpu={3:n0}" -f $_.Name, $_.Count, $m.Average, $c.Average }
+          Get-ChildItem $w -Recurse -Filter "*_machine.json" | Get-Content
+          $page = Get-ChildItem ([Environment]::GetFolderPath("Desktop")) -Filter "fault_test_results_windows.html"
+          if ($log -notmatch "FINISHED SUCCESSFULLY: 13 of 13") { throw "did not finish successfully" }
+          if (-not $page) { throw "no results page" }
+          if ($log -match "scoring skipped") { throw "scoring was skipped" }
+          "ALL GOOD"

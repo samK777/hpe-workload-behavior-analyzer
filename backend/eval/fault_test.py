@@ -20,6 +20,7 @@ quiet period counts against the detectors as a false alarm.
 import argparse
 import json
 import multiprocessing
+import os
 import platform
 import sys
 import time
@@ -44,6 +45,7 @@ MACHINE = {"Windows": "WIN", "Darwin": "MAC"}.get(platform.system(), platform.sy
 SUPABASE_URL = "https://xvuuvcsbneejvnxpqqpt.supabase.co"
 PUBLISHABLE_KEY = "sb_publishable_Ip0G7vLxLkozTa20xxMwtA_HMqMJgqw"
 BUCKET = "fault-test-results"
+SHORT = os.getenv("FAULT_TEST_SHORT") == "1"     # checks the whole script in minutes: all steps, short times, nothing uploaded
 
 # Network fault: paced downloads from Cloudflare's public speed-test server. Nothing about the laptop is sent.
 NET_HOST = "speed.cloudflare.com"
@@ -144,6 +146,8 @@ def _plan(quick):
     Round 2: every fault again at high, in reverse order, so each fault is measured twice and order effects cancel.
     The team's generators define low/medium/high exactly as in the training runs."""
     quiet, active, recover = (8, 10, 4) if quick else (120, 120, 60)
+    if SHORT:
+        quiet, active, recover = 12, 20, 6
     faults = FAULTS[:2] if quick else FAULTS
     r1 = [(f, "medium", 1) for f in faults] + [("normal", "medium", 0)]
     r2 = [(f, "high", 1) for f in reversed(faults)]
@@ -343,6 +347,9 @@ def upload(path, tries=6):
     import urllib.error
     import urllib.request
     path = Path(path)
+    if SHORT:
+        print(f"short check: {path.name} not uploaded", flush=True)
+        return "short-check"
     name = f"{'windows' if MACHINE == 'WIN' else MACHINE.lower()}/{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(4)}_{path.name}"
     data = path.read_bytes()
     ctype = {".html": "text/html", ".json": "application/json"}.get(path.suffix, "text/csv")

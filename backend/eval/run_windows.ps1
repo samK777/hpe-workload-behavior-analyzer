@@ -7,6 +7,7 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"          # makes downloads much faster in Windows PowerShell 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$env:PYTHONUTF8 = "1"                             # names with accents or other scripts in the user folder are fine
 $Branch = "ujjwal/backend"
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
 $Work   = Join-Path $env:USERPROFILE "hpe-fault-test"
@@ -38,12 +39,23 @@ try {
     $pyExe = $null; $pyArgs = @()
     # prefer versions every package has Windows wheels for; any Python 3.9+ still works for the test itself
     foreach ($c in @(@("py", "-3.12"), @("py", "-3.11"), @("py", "-3.13"), @("py", "-3.10"), @("py", "-3"), @("python"))) {
-        try { $v = & $c[0] @($c | Select-Object -Skip 1) --version 2>&1
-              if ("$v" -match "Python 3\.(\d+)" -and [int]$Matches[1] -ge 9) { $pyExe = $c[0]; $pyArgs = @($c | Select-Object -Skip 1); break } } catch {}
+        # 64-bit Intel/AMD builds only: the others lack ready-made packages
+        try { $v = & $c[0] @($c | Select-Object -Skip 1) -c "import sys, struct, platform; print('Python', sys.version.split()[0], struct.calcsize('P') * 8, platform.machine())" 2>&1
+              if ("$v" -match "Python 3\.(\d+)\S* 64 AMD64" -and [int]$Matches[1] -ge 9) { $pyExe = $c[0]; $pyArgs = @($c | Select-Object -Skip 1); break } } catch {}
     }
     if (-not $pyExe) {
-        Say "Python 3.9+ not found - installing Python 3.12 for this user (winget)"
-        Retry "Python install" { winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements }
+        Say "Python 3.9+ not found - installing Python 3.12 for this user (takes a few minutes)"
+        # the official python.org installer, so it works on every laptop; signature checked before it runs
+        $setup = Join-Path $Work "python-3.12.10-amd64.exe"
+        Retry "Python download" {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $setup -TimeoutSec 300
+            $sig = Get-AuthenticodeSignature $setup
+            if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") { throw "the installer signature is not valid" }
+        }
+        Retry "Python install" {
+            $p = Start-Process -FilePath $setup -ArgumentList "/quiet InstallAllUsers=0 Include_launcher=0 Include_test=0 PrependPath=0 Shortcuts=0" -Wait -PassThru
+            if ($p.ExitCode -notin 0, 3010) { throw "installer exit code $($p.ExitCode)" }
+        } 2
         $pyExe = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"; $pyArgs = @()
         if (-not (Test-Path $pyExe)) { throw "Python install did not finish - install Python 3.12 from python.org, then run this again" }
     }
@@ -61,6 +73,11 @@ try {
     Say "3/6  Installing psutil, numpy, pandas (in $Work\venv only)"
     $venv = Join-Path $Work "venv"
     $vpy = Join-Path $venv "Scripts\python.exe"
+    if (Test-Path $vpy) {                          # left half-built by an earlier run that was stopped: start again
+        $ok = $false
+        try { & $vpy -m pip --version | Out-Null; $ok = ($LASTEXITCODE -eq 0) } catch {}
+        if (-not $ok) { Remove-Item -Recurse -Force $venv }
+    }
     if (-not (Test-Path $vpy)) { Retry "Creating the venv" { & $pyExe @pyArgs -m venv $venv } 2 }
     Retry "pip upgrade" { & $vpy -m pip install --quiet --disable-pip-version-check --upgrade pip }
     Retry "Installing psutil numpy pandas" { & $vpy -m pip install --quiet --disable-pip-version-check psutil numpy pandas }
@@ -128,6 +145,7 @@ if ($status -and $status.all_uploaded) { $sent = "uploaded to Supabase (fault-te
 if ($status -and $status.complete) {
     Write-Host "`n==================================================" -ForegroundColor Green
     Write-Host " FINISHED SUCCESSFULLY: $steps" -ForegroundColor Green
+    if ($env:FAULT_TEST_SHORT -eq "1") { $sent = "short check, nothing uploaded" }
     Write-Host " Data: $sent" -ForegroundColor Green
     Write-Host "==================================================" -ForegroundColor Green
 } else {
