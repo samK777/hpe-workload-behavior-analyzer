@@ -318,3 +318,11 @@ def test_watcher_opens_on_model_alarm_without_high_stress(monkeypatch):
     w.check(); assert w.open_incident["scenario"] == "disk_io_heavy"
     live["problem"] = False
     w.check(); assert w.open_incident is None
+
+
+def test_just_started_cpu_load_is_not_bursty():
+    low, high = [10.0], [95.0]
+    f = lambda v: _diag._just_started(_pd.Series(v), 20).tolist()[-1]
+    assert f(low * 15 + high * 12) and not f(low * 15 + high * 6)          # held 12 s / only 6 s
+    assert not f(high * 4 + low * 4 + high * 12)                           # up, down, up = bursty
+    assert f(high * 30) and not f(low * 30)

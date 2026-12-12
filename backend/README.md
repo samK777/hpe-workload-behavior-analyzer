@@ -65,15 +65,16 @@ Each model does the job it did best in the labelled fault test (`eval/fault_test
    (not on macOS) memory, or CPU stress at or above 0.30. It must hold for 6 of the last 10 seconds.
 2. **What is it?** The Random Forest that raised the alarm (disk, stress, memory); for the rest, a second Random Forest that
    also sees the last 20 seconds, which is what separates cpu from bursty.
+   CPU that rose once and stayed at 60% or more for 10 s is cpu, so a load that has just started is not called bursty.
 3. **Which fix?** The optimiser scenario for that workload, only when step 1 found a problem.
 
 COPOD, GMM and the Isolation Forest fit on all rows are reported but cannot raise an alarm.
 
 | Checked on | Alarms that were real | Fault time caught | Quiet time flagged | Fault named correctly |
 |---|---|---|---|---|
-| Windows laptop, round 1 (rules chosen here) | 96% | 81% | 1.8% | 80% |
-| Windows laptop, round 2 | 96% | 81% | 2.2% | 80% |
-| Mac (memory rule chosen here) | 94% | 83% | 3.8% | 97% |
+| Windows laptop, round 1 (rules chosen here) | 96% | 81% | 1.8% | 82% |
+| Windows laptop, round 2 | 96% | 81% | 2.2% | 82% |
+| Mac (memory rule chosen here) | 94% | 83% | 3.8% | 98% |
 
 V3 runs the models never saw (GroupKFold(3) on run_id, 216 runs): normal runs flagged 11% of the time on Windows and 3%
 on Mac; faults named correctly 75% of the time (Random Forest alone: 64%). On whole recording sessions the models never

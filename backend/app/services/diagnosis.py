@@ -7,7 +7,8 @@
      and it has to hold for 6 of the last 10 seconds, so a single spike is not a problem
   2. What is it?          the Random Forest that raised the alarm (disk, stress, memory); for everything else a second
                           Random Forest that also sees the last 20 s, which tells cpu_intensive from bursty;
-                          the answer is the most common name over the alarming seconds
+                          the answer is the most common name over the alarming seconds. A load that has just started
+                          looks bursty in a 20 s window, so CPU that rose once and stayed high 10 s is cpu_intensive
   3. Which fix?           scenario = the optimiser's own SCEN_MAP read backwards, only when stage 1 raised an alarm
 
 COPOD, GMM and the Isolation Forest fit on all rows still run and are reported, but cannot raise an alarm: on the
@@ -28,6 +29,7 @@ FILES = {"rf": "random_forest.pkl", "rf_history": "random_forest_history.pkl", "
          "copod": "copod.pkl", "gmm": "gmm.pkl"}
 REQUIRED = ["rf", "rf_history", "iso_normal", "iso", "copod"]
 CPU_MEAN_S = 3                  # samples (1 per second) averaged for the CPU stress check
+CPU_HIGH, CPU_HELD_S = 60.0, 10      # "stayed high": at least 60% for 10 s
 ALARM_N, ALARM_K = 10, 6    # chosen on held-out V3 runs: normal runs flagged 15% -> 12% (Windows), 6% -> 4% (Mac)
 _models = None
 
@@ -51,6 +53,17 @@ def ready():
 
 def this_machine():
     return {"Windows": "WIN", "Darwin": "MAC"}.get(platform.system(), "LINUX")
+
+
+def _just_started(cpu, window):
+    """per second: CPU rose once inside the window and has stayed high since, for CPU_HELD_S or longer"""
+    high = cpu.fillna(0).to_numpy() >= CPU_HIGH
+    out = np.zeros(len(high), bool)
+    for i in range(len(high)):
+        w = high[max(0, i - window + 1): i + 1]
+        held = len(w) if w.all() else int(np.argmin(w[::-1]))          # high seconds up to now
+        out[i] = held >= CPU_HELD_S and not w[: len(w) - held].any()
+    return out
 
 
 def stages(raw, X, machine):
@@ -80,6 +93,8 @@ def stages(raw, X, machine):
         w = slice(max(0, i - ALARM_N + 1), i + 1)
         names = [n for n, a in zip(name[w], out.alarm_now.values[w]) if a and n != "normal"] if out.alarm.values[i] else []
         final.append(max(sorted(set(names)), key=names.count) if names else name[i])
+    final = np.array(final, dtype=object)
+    final[(final == "bursty") & _just_started(cpu, h["window"])] = "cpu_intensive"
     out["workload_type"] = final
     return out, proba, labels
 
