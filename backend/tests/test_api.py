@@ -397,7 +397,7 @@ def test_windows_diagnosis_end_to_end():
     r = raw.loc[: step.index[60]]
     usual, X = _wm.usual_level(r), _feat.build(r)
     out = _diag.diagnose(r.tail(60).reset_index(drop=True), X.tail(60).reset_index(drop=True), "WIN",
-                         usual.tail(60).reset_index(drop=True))
+                         usual.tail(60).reset_index(drop=True), readings=r)
     assert out["problem"] and out["workload_type"] == "network_intensive" and out["scenario"] == "network_flood"
     assert out["summary"].startswith("Something looks wrong: network load (Network download is")
     assert out["alarm_raised_by"] == ["windows_model"] and 0 < out["usual_level"]["memory_percent"] < 100
