@@ -12,7 +12,7 @@ jobs:
       matrix:
         include:
           - {name: python installed, os: windows-latest, hide_python: "0", home: ""}
-          - {name: no python and unusual user folder, os: windows-2022, hide_python: "1", home: 'C:\Users\Test Üser'}
+          - {name: no python and unusual user folder, os: windows-2022, hide_python: "1", home: 'C:\Users\Test Üser', user: 'Test Üser'}
           - {name: windows 11, os: windows-11-arm, hide_python: "1", home: ""}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -38,19 +38,38 @@ jobs:
           foreach ($d in "C:\hostedtoolcache\windows\Python", "C:\Windows\py.exe", "C:\Windows\pyw.exe") { if (Test-Path $d) { Rename-Item $d "$(Split-Path $d -Leaf).hidden" } }
           $keep = ($env:PATH -split ";" | Where-Object { $_ -and -not ((Test-Path "$_\python.exe") -or (Test-Path "$_\py.exe")) }) -join ";"
           "PATH=$keep" >> $env:GITHUB_ENV
-      - name: Set the user folder
-        if: matrix.home != ''
+      - name: The exact command, as a new ordinary Windows user (no admin rights)
+        if: matrix.user != ''
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force "${{ matrix.home }}" | Out-Null
-          "USERPROFILE=${{ matrix.home }}" >> $env:GITHUB_ENV
+          $u = "${{ matrix.user }}"
+          $pw = "Aa1!" + [guid]::NewGuid().ToString("N")
+          New-LocalUser $u -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null
+          Add-LocalGroupMember "Users" $u -ErrorAction SilentlyContinue
+          Add-LocalGroupMember "Performance Log Users" $u      # only so the task scheduler may start it
+          New-Item -ItemType Directory -Force C:\check | Out-Null
+          icacls C:\check /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
+          $cmd = 'powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"'
+          @("@echo off", "set FAULT_TEST_SHORT=1", "set PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0",
+            "whoami", "echo %USERPROFILE%", "$cmd", "echo DONE") | Set-Content C:\check\run.cmd -Encoding ascii
+          $a = New-ScheduledTaskAction -Execute cmd.exe -Argument "/c C:\check\run.cmd > C:\check\out.txt 2>&1" -WorkingDirectory C:\check
+          $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 40) -AllowStartIfOnBatteries
+          Register-ScheduledTask check -Action $a -Settings $set -User "$env:COMPUTERNAME\$u" -Password $pw | Out-Null
+          Start-ScheduledTask check
+          Start-Sleep 10
+          while ((Get-ScheduledTask check).State -eq "Running") { Start-Sleep 5 }
+          "task result: $((Get-ScheduledTaskInfo check).LastTaskResult)"
+          Get-Content C:\check\out.txt
+          Get-ChildItem C:\Users | Select-Object -ExpandProperty Name
       - name: The exact command people run
+        if: matrix.user == ''
         shell: cmd
         run: powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
       - name: Check the outcome
         shell: pwsh
         run: |
-          $w = Join-Path $env:USERPROFILE "hpe-fault-test"
+          $h = if ("${{ matrix.home }}") { "${{ matrix.home }}" } else { $env:USERPROFILE }
+          $w = Join-Path $h "hpe-fault-test"
           $log = Get-Content -Raw (Join-Path $w "run_log.txt")
           $csv = Get-ChildItem $w -Recurse -Filter "run_win_*.csv" | Where-Object Name -notmatch "_round" | Select-Object -Last 1
           Import-Csv $csv.FullName | Group-Object fault, intensity, phase | ForEach-Object {
@@ -58,7 +77,7 @@ jobs:
             $c = $_.Group | Measure-Object -Property cpu_percent -Average
             "{0,-45} n={1,-4} rx={2:n2} cpu={3:n0}" -f $_.Name, $_.Count, $m.Average, $c.Average }
           Get-ChildItem $w -Recurse -Filter "*_machine.json" | Get-Content
-          $page = Get-ChildItem ([Environment]::GetFolderPath("Desktop")) -Filter "fault_test_results_windows.html"
+          $page = Get-ChildItem (Join-Path $h "Desktop") -Filter "fault_test_results_windows.html"
           if ($log -notmatch "FINISHED SUCCESSFULLY: 13 of 13") { throw "did not finish successfully" }
           if (-not $page) { throw "no results page" }
           if ($log -match "scoring skipped") { throw "scoring was skipped" }

@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/sam
 ```
 
 What happens by itself:
-1. Finds Python (installs Python 3.12 for this user if missing) and installs packages in `%USERPROFILE%\hpe-fault-test` only.
+1. Finds Python (if missing, downloads a private copy of Python 3.12; nothing is installed on the laptop) and installs packages in `%USERPROFILE%\hpe-fault-test` only.
 2. Runs 13 steps with the team's generators (network: a real download from Cloudflare's public speed-test server,
    because Windows does not count traffic that stays inside the laptop), each 2 min quiet, 2 min load, 1 min recovery, with a checkpoint and
    time left after every step:

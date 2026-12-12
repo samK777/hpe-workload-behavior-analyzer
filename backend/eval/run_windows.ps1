@@ -12,6 +12,7 @@ $Branch = "ujjwal/backend"
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
 $Work   = Join-Path $env:USERPROFILE "hpe-fault-test"
 $Desk   = [Environment]::GetFolderPath("Desktop")
+if (-not $Desk) { $Desk = $Work }                   # no Desktop folder found: keep the copies next to the data
 $Log    = Join-Path $Work "run_log.txt"
 
 function Say($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
@@ -44,20 +45,19 @@ try {
               if ("$v" -match "Python 3\.(\d+)\S* 64 AMD64" -and [int]$Matches[1] -ge 9) { $pyExe = $c[0]; $pyArgs = @($c | Select-Object -Skip 1); break } } catch {}
     }
     if (-not $pyExe) {
-        Say "Python 3.9+ not found - installing Python 3.12 for this user (takes a few minutes)"
-        # the official python.org installer, so it works on every laptop; signature checked before it runs
-        $setup = Join-Path $Work "python-3.12.10-amd64.exe"
+        Say "Python 3.9+ not found - downloading a private copy of Python 3.12 (about 15 MB, nothing is installed on the laptop)"
+        # the Python project's own no-install package: only unpacked into $Work, so no installer can fail or ask for rights
+        $pyHome = Join-Path $Work "python312"
+        $pyExe = Join-Path $pyHome "tools\python.exe"; $pyArgs = @()
         Retry "Python download" {
-            Invoke-WebRequest -UseBasicParsing -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $setup -TimeoutSec 300
-            $sig = Get-AuthenticodeSignature $setup
-            if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") { throw "the installer signature is not valid" }
+            $pyZip = Join-Path $Work "python312.zip"
+            Invoke-WebRequest -UseBasicParsing -Uri "https://www.nuget.org/api/v2/package/python/3.12.10" -OutFile $pyZip -TimeoutSec 300
+            if (Test-Path $pyHome) { Remove-Item -Recurse -Force $pyHome }
+            Expand-Archive -Path $pyZip -DestinationPath $pyHome -Force
+            $sig = Get-AuthenticodeSignature $pyExe
+            if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") { throw "the Python signature is not valid" }
+            & $pyExe -c "import venv, ssl, ctypes"
         }
-        Retry "Python install" {
-            $p = Start-Process -FilePath $setup -ArgumentList "/quiet InstallAllUsers=0 Include_launcher=0 Include_test=0 PrependPath=0 Shortcuts=0" -Wait -PassThru
-            if ($p.ExitCode -notin 0, 3010) { throw "installer exit code $($p.ExitCode)" }
-        } 2
-        $pyExe = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"; $pyArgs = @()
-        if (-not (Test-Path $pyExe)) { throw "Python install did not finish - install Python 3.12 from python.org, then run this again" }
     }
     Write-Host "using: $pyExe $pyArgs"
 
