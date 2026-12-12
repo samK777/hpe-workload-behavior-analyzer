@@ -10,7 +10,7 @@
 | output tables | `results/<stage>/<method>/` |
 | datasets | `data/`, described in `data/README.md` |
 
-3. Add a line for it in `team-submissions/<Your-Name>/README.md`.
+3. Add it to `team-submissions/<Your-Name>/README.md`, keeping the sections every page shares.
 4. Open a pull request. Someone else on the team checks it before it is merged.
 
 Use names without spaces. Read the dataset from `data/processed/` with a path relative to the script, not one from your own machine.

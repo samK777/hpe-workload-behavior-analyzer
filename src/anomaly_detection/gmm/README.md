@@ -1,7 +1,7 @@
 # Code notes
 
 `gmm_anomaly_detection.py` is a **reconstruction from the report**, not the original script (which was not available).
-- Smoke-tested only on synthetic random data to confirm it runs. **Not run on the real dataset**; its output has not been compared with the report. Status: **unverified**.
+- Run on the real dataset, its nine-sample averages are close to the report (GMM 0.752 against 0.760, Isolation Forest 0.833 against 0.836, COPOD 0.720 in both). The seed-42 sample differs (0.577 against 0.805), which Avichal still has to confirm.
 - Column names are assumptions (`workload_type`, `machine`, `intensity`, `*_scaled` features). Fix the CONFIG block or pass `--features-file` if the CSV differs. The script warns if it does not find 47 features.
 - `build_report.py` (PDF generator) is **pending evidence** and was not reconstructed.
 

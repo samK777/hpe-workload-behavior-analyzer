@@ -27,7 +27,7 @@ Folders follow the project's stages. Each file is stored once.
 | 7. Monitoring | [`src/monitoring/`](src/monitoring/) | [`docs/monitoring/`](docs/monitoring/) | Grafana dashboards |
 | The service | [`backend/`](backend/) | [`backend/API.md`](backend/API.md) | |
 
-`team-submissions/<Name>/README.md` lists each person's files.
+`team-submissions/<Name>/README.md` explains each person's work in the same format: files, method, results, use in the final system and limits.
 
 ## Run a script from `src/`
 From the repository root:

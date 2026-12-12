@@ -3,7 +3,7 @@
 Standalone anomaly detection on ALL_MERGED_PREPROCESSED_V3.csv, matching
 Avichal's 02_anomaly_detection.py in scope: COPOD, ECOD, and Isolation
 Forest, benchmarked against the same workload_type == 'stress' proxy for
-"abnormal" resource behavior he used (a well-justified proxy: 'stress' is
+"abnormal" resource behavior Avichal used (a well-justified proxy: 'stress' is
 defined in hpe_workload_generators.py as running cpu+memory+disk+network
 load simultaneously, so it has a real, mechanistic reason to look unusual
 across many dimensions at once - not an arbitrary relabeling).

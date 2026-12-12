@@ -7,6 +7,28 @@
 | Member 3, safety rules (Samriddhi) | `src/optimization/safe_remediation/` |
 | All three, connected and applied to test containers | `backend/` |
 
+## The three parts
+All three share the same 18 cases (6 scenarios × low, medium, high) and the same six settings: `cpu_cap`, `mem_cap`, `io_cap`, `net_cap` (0.10–1.00), `workers` (1–16) and `priority` (0–1). Members 1 and 2 are two ways to pick a fix; Member 3 checks whichever is used. All results here are simulated.
+
+| | Member 1 (Avichal) | Member 2 (Ujjwal) | Member 3 (Samriddhi) |
+|---|---|---|---|
+| Question | Which action from a menu? | Which exact settings? | Is it safe to try? |
+| Method | LinUCB contextual bandit, 36 actions, compared with Q-learning | Bayesian optimisation and a genetic algorithm, compared with random search and two rules | Hard limits, 80% predicted-recovery threshold, safer alternative, approval |
+| Evidence | 3,600 simulated trials per case | 108,000 simulated trials; 150 per final recommendation | all 36 recommendations reviewed; one container trial |
+| Result | 11 of 18 pass, 3 with a safer alternative, 4 need a different action | 13 of 18 pass, 5 need a different action | neither optimiser is used without these checks |
+
+Both optimisers find the same hard cases: memory pressure and mixed load at medium and high strength.
+
+<details>
+<summary>Member 2 study settings and results</summary>
+
+- Main study: 20 seeds × 100 trials per method. Robustness checks with doubled noise and with collateral-heavy weights, 10 seeds each.
+- Score weights: time 0.30, latency 0.25, resource 0.20, collateral 0.25. Recovered means the worst stress is below 0.30 within 120 s.
+- Regret (lower is better): formula rule 0.126, Bayesian optimisation 0.178, genetic algorithm 0.185, random search 0.216.
+- Recovery rate: formula rule 82.6%, Bayesian optimisation 78.1%, cap-to-50% rule 26.5%.
+- `python src/optimization/config_optimizer/member2_config_optimizer.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv` (add `--quick` for a short run).
+</details>
+
 ## Proposal
 
 `evidence/optimization-proposal.docx` describes six candidate techniques assigned across three members: Q-learning and contextual bandits; Bayesian optimization and genetic algorithms; and an LLM planning layer with constrained optimization. Treat these as proposed until supported by implementation and trial evidence.

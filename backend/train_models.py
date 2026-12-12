@@ -1,4 +1,4 @@
-"""Train once and save Ujjwal's models for the backend (no new modelling, same settings as his scripts):
+"""Train once and save Ujjwal's models for the backend (no new modelling, same settings as the original scripts):
   - Random Forest   : train_classifiers_groupkfold.py  (300 trees, class_weight=balanced, random_state=42, -999 sentinel)
   - Isolation Forest: anomaly_detection_iforest_copod.py (300 trees, contamination 0.10, max_samples 0.8, random_state 42)
   - Random Forest with history: same model, plus mean/std/max of each input over the last 20 s, min_samples_leaf 5
@@ -10,10 +10,10 @@
     learned that load is normal and failed the labelled fault test (eval/fault_test.py).
 
 Two feature sets:
-  full : all 54 *_scaled columns, exactly as in his scripts (kept to reproduce his reported numbers)
+  full : all 54 *_scaled columns, exactly as in the original scripts (kept to reproduce the reported numbers)
   live : full minus 3 columns a live machine cannot supply honestly:
          intensity_encoded (set by the experiment, not measured) and network_packets_sent/recv
-         (totals since boot - dropped in his dendrogram script for the same reason)
+         (totals since boot - dropped in the dendrogram script for the same reason)
 The backend uses the live set. Both are scored with the team protocol (GroupKFold(3) on run_id).
 
 The scaler preprocess.py fitted was never saved, so it is rebuilt from the V3 train split with the same rules
@@ -83,7 +83,7 @@ def group_cv(make, X, y, groups):
 
 
 def train_gmm(df, live):
-    """Avichal's GMM, using his own functions: 2,000-row stratified samples (seed 42), full covariance,
+    """Avichal's GMM, using its own functions: 2,000-row stratified samples (seed 42), full covariance,
     reg_covar 1e-3, n_init 3, K by BIC over 2..15, score = negative log-likelihood, flag top 10%.
     His 47 features minus intensity_encoded (not measurable live) = 46.
     His cut is the top 10% of the scored test sample; that cut is saved as a fixed threshold for live use."""
@@ -104,7 +104,7 @@ def train_gmm(df, live):
     return {"features": feats, "k_bic": k, "threshold": threshold, "roc_auc_vs_stress_proxy": auc,
             "params": {"covariance": "full", "reg_covar": gmm_av.REG_COVAR, "n_init": gmm_av.N_INIT,
                        "sample_n": gmm_av.SAMPLE_N, "seed": gmm_av.MAIN_SEED},
-            "source": "gmm_anomaly_detection.py (Avichal; reconstructed script, see his README_CODE.md)"}
+            "source": "gmm_anomaly_detection.py (Avichal; reconstructed script, see src/anomaly_detection/gmm/README.md)"}
 
 
 def train_windows():

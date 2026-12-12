@@ -14,4 +14,4 @@
 | Comparators | Isolation Forest (200 trees), COPOD (own implementation) |
 | Runtime | whole study < 2 minutes (as reported) |
 | Python / library versions, OS, hardware | **pending evidence** |
-| Scripts | original scripts pending evidence; reconstructed script in `src/anomaly_detection/gmm/` (unverified) |
+| Scripts | original scripts pending evidence; reconstructed script in `src/anomaly_detection/gmm/` |
