@@ -4,11 +4,15 @@ For each fault: quiet period (label 0) -> the team's own generator (hpe_workload
 -> recovery (label 0). Readings come from the team collector every 1.0 s, as in the training runs.
 Nothing is trained and the V3 dataset is not touched: the saved models only make predictions.
 
-  collect:  python eval/fault_test.py run              (about 30 min, writes eval/results/run_<os>_<time>.csv)
+  collect:  python eval/fault_test.py run              (about 65 min, writes eval/results/run_<os>_<time>.csv)
             python eval/fault_test.py run --quick      (about 2 min, to check it works)
   score:    python eval/fault_test.py score FILE [FILE ...]   (Mac and Windows files can be scored together)
   upload:   python eval/fault_test.py upload FILE [FILE ...]  (Windows runner does this by itself)
 Readings are written as they are taken: a crash or Ctrl+C keeps everything so far (file ends in _partial).
+
+The network fault is real traffic from another machine (a public speed-test server), not the team's generator: that one
+stays inside the laptop, and Windows does not count such traffic. It uses up to about 840 MB in a full run, and is skipped
+on a metered connection or without internet.
 
 Works on macOS, Windows and Linux. Close heavy apps first: anything else that loads the machine during a
 quiet period counts against the detectors as a false alarm.
@@ -41,6 +45,74 @@ SUPABASE_URL = "https://xvuuvcsbneejvnxpqqpt.supabase.co"
 PUBLISHABLE_KEY = "sb_publishable_Ip0G7vLxLkozTa20xxMwtA_HMqMJgqw"
 BUCKET = "fault-test-results"
 
+# Network fault: paced downloads from Cloudflare's public speed-test server. Nothing about the laptop is sent.
+NET_HOST = "speed.cloudflare.com"
+NET_MB_PER_S = {"low": 1.0, "medium": 2.0, "high": 5.0}
+NET_PIECE = 25_000_000                     # bytes per request (the server refuses much larger ones)
+NET_MIN_SHARE = 0.25                       # below this share of the planned speed the step is not a real network load
+
+
+def _open_piece(size):
+    import http.client
+    c = http.client.HTTPSConnection(NET_HOST, timeout=10)
+    c.request("GET", f"/__down?bytes={size}", headers={"User-Agent": "fault-test"})
+    r = c.getresponse()
+    if r.status != 200:
+        c.close()
+        raise RuntimeError(f"the speed-test server refused (code {r.status})")
+    return c, r
+
+
+def network_intensive_real(duration, intensity="medium"):
+    """download at a steady, limited speed for `duration` seconds"""
+    rate = NET_MB_PER_S[intensity] * 1e6
+    start, got, fails, conn, resp, last = time.monotonic(), 0, 0, None, None, None
+    while (t := time.monotonic() - start) < duration:
+        if got > rate * t:                                             # ahead of the planned speed: wait
+            time.sleep(min((got - rate * t) / rate, 0.2))
+            continue
+        try:
+            if resp is None:
+                conn, resp = _open_piece(NET_PIECE)
+            data = resp.read(64 * 1024)
+            if data:
+                got += len(data)
+                continue
+            conn.close()
+            resp = None                                                # piece finished, ask for the next one
+        except (OSError, RuntimeError) as e:
+            resp, last, fails = None, e, fails + 1
+            if fails >= 8:
+                break
+            time.sleep(min(2.0, max(0.0, duration - (time.monotonic() - start))))
+    if conn is not None:
+        conn.close()
+    if got < NET_MIN_SHARE * rate * duration:
+        reason = f": {last}" if last else ""
+        raise RuntimeError(f"too little network traffic ({got / 1e6:.0f} of {rate * duration / 1e6:.0f} MB planned){reason}")
+
+
+def _network_ready():
+    """raises a plain reason if the network fault should not run here; checked before the step, so no time is wasted"""
+    if platform.system() == "Windows":
+        import subprocess
+        ps = ("[void][Windows.Networking.Connectivity.NetworkInformation,Windows,ContentType=WindowsRuntime];"
+              "[Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()"
+              ".GetConnectionCost().NetworkCostType")
+        try:
+            cost = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                                  timeout=20).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            cost = ""
+        if cost in ("Fixed", "Variable"):
+            raise RuntimeError("the connection is metered, so the large download was not started")
+    try:
+        c, r = _open_piece(1000)
+        r.read()
+        c.close()
+    except OSError:
+        raise RuntimeError("no internet connection to the speed-test server") from None
+
 
 def _why(e):
     """plain reason for a failed step"""
@@ -57,9 +129,9 @@ def _why(e):
 
 
 def _run_generator(name, duration, intensity, reason_file):
-    """runs one team generator in its own process; if it fails, writes the plain reason for the parent"""
+    """runs one generator in its own process (the team's, or the real download for the network fault); if it fails, writes the plain reason for the parent"""
     try:
-        getattr(gen, name)(duration, intensity=intensity)
+        (network_intensive_real if name == "network_intensive" else getattr(gen, name))(duration, intensity=intensity)
     except BaseException as e:                                          # noqa: BLE001 - reported, then exit 3
         try:
             Path(reason_file).write_text(_why(e), encoding="utf-8")
@@ -120,7 +192,7 @@ def _collect(quick, do_upload=False):
     phase = {"label": 0, "phase": "warmup", "fault": None, "intensity": None, "round": 0, "attempt": "0",
              "changed_at": time.monotonic()}
     failed_attempts = []                    # rows of these attempts are dropped when scoring
-    info = _machine_info()
+    info = {**_machine_info(), "network_fault": f"real download from {NET_HOST}, MB/s {NET_MB_PER_S}"}
 
     class Sink:
         def writerow(self, row):
@@ -193,6 +265,8 @@ def _collect(quick, do_upload=False):
             for attempt in (1, 2):                                     # a failed step is tried once more
                 aid = f"{i}.{attempt}"
                 try:
+                    if f == "network_intensive":
+                        _network_ready()
                     set_phase(0, "quiet", f, intensity, rnd, aid)
                     sample_for(quiet)
                     set_phase(label, "fault" if label else "control", f, intensity, rnd, aid)

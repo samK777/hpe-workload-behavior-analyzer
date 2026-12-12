@@ -95,6 +95,7 @@ def stages(raw, X, machine):
         final.append(max(sorted(set(names)), key=names.count) if names else name[i])
     final = np.array(final, dtype=object)
     final[(final == "bursty") & _just_started(cpu, h["window"])] = "cpu_intensive"
+    final[out.alarm.values & (final == "normal")] = "unknown"              # something is wrong, but no model can name it
     out["workload_type"] = final
     return out, proba, labels
 

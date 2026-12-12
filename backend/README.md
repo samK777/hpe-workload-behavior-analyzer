@@ -80,6 +80,8 @@ V3 runs the models never saw (GroupKFold(3) on run_id, 216 runs): normal runs fl
 on Mac; faults named correctly 75% of the time (Random Forest alone: 64%). On whole recording sessions the models never
 saw, which is closer to a new laptop, it is 65%.
 Known gaps: memory faults on Mac, and network faults on Windows (loopback traffic is not counted there), are missed.
+The fault test now uses a real download for the network fault; the runs above used loopback traffic. In a short Mac trial the
+models noticed the download part of the time but could not name it, so recordings of it are needed for training.
 Both live runs were on battery, one laptop each; a second Windows laptop is still needed as independent proof.
 
 **Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 5 minutes).

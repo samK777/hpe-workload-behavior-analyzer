@@ -242,7 +242,7 @@ def test_diagnose_live_endpoint():
         _t.sleep(1)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["workload_type"] in _feat.meta()["labels"] and body["simulated"] is False
+    assert body["workload_type"] in _feat.meta()["labels"] + ["unknown"] and body["simulated"] is False
     assert client.get("/models").json()["random_forest"]["cv_groupkfold3"]["live"]["accuracy_mean"] > 0.5
 
 
@@ -326,3 +326,25 @@ def test_just_started_cpu_load_is_not_bursty():
     assert f(low * 15 + high * 12) and not f(low * 15 + high * 6)          # held 12 s / only 6 s
     assert not f(high * 4 + low * 4 + high * 12)                           # up, down, up = bursty
     assert f(high * 30) and not f(low * 30)
+
+
+@_needs_models
+def test_alarm_is_never_called_normal():
+    m = _feat.meta()
+    df = _pd.read_csv(config.V3_CSV, low_memory=False)
+    run = df[(df.workload_type == "network_intensive") & (df.machine == "WIN")].head(800)
+    st, _, _ = _diag.stages(run, run[m["features_live"]].fillna(m["sentinel"]), "WIN")
+    assert "normal" not in set(st.workload_type[st.alarm])
+
+
+def test_network_fault_reports_too_little_traffic(monkeypatch):
+    import sys as _s
+    from pathlib import Path as _P
+    _s.path.insert(0, str(_P(__file__).resolve().parent.parent / "eval"))
+    import fault_test as ft
+    monkeypatch.setattr(ft, "_open_piece", lambda size: (_ for _ in ()).throw(OSError("offline")))
+    monkeypatch.setattr(ft.time, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError, match="too little network traffic"):
+        ft.network_intensive_real(2)
+    with pytest.raises(RuntimeError, match="no internet"):
+        ft._network_ready()

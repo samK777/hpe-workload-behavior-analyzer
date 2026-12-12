@@ -3,7 +3,8 @@
 Measures how well the anomaly detectors and the classifier really do, using known faults.
 It only records readings: no dataset, model or system setting is changed.
 
-Before: close heavy apps, plug the laptop in, keep it connected to the internet.
+Before: close heavy apps, plug the laptop in, keep it connected to Wi-Fi (not a phone hotspot).
+The test downloads up to about 840 MB for the network fault. If Windows marks the connection as metered, that step is skipped.
 
 Open PowerShell, paste this, press Enter, and leave the laptop alone:
 ```
@@ -12,7 +13,8 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/sam
 
 What happens by itself:
 1. Finds Python (installs Python 3.12 for this user if missing) and installs packages in `%USERPROFILE%\hpe-fault-test` only.
-2. Runs 13 steps with the team's generators, each 2 min quiet, 2 min load, 1 min recovery, with a checkpoint and
+2. Runs 13 steps with the team's generators (network: a real download from Cloudflare's public speed-test server,
+   because Windows does not count traffic that stays inside the laptop), each 2 min quiet, 2 min load, 1 min recovery, with a checkpoint and
    time left after every step:
    round 1 at medium: cpu, memory, disk, network, bursty, stress, plus a "normal" everyday-use control;
    round 2 at high: the same six faults in reverse order. Readings are saved every second.

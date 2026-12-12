@@ -71,7 +71,7 @@ try {
     return
 }
 
-Say "4/6  Running the test (about 65 minutes, with checkpoints) - leave the laptop alone, plugged in"
+Say "4/6  Running the test (about 65 minutes, with checkpoints) - leave the laptop alone, plugged in. Downloads up to about 840 MB for the network test"
 $results = Join-Path $backend "eval\results"
 $statusFile = Join-Path $results "last_status.json"
 for ($run = 1; $run -le 2; $run++) {                # if the test cannot even start, it is tried once more
