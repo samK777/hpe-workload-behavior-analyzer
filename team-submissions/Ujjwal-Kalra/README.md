@@ -12,6 +12,7 @@ All scripts read `data/processed/ALL_MERGED_PREPROCESSED_V3.csv` unless stated o
 | 4. Anomaly detection | HDBSCAN (Ashish), GMM (Avichal), distance-based (Arshita/Eshita), cluster-size (Eshita), hierarchical + Isolation Forest (Samriddhi), dendrogram (Ujjwal) | dendrogram, plus Isolation Forest/COPOD comparison | `04-anomaly-detection/` | completed |
 | 5. RCA and remediation | RCA (Samriddhi) and the remediation pipeline | fault-injection and incident-detection demo | `05-remediation-demo/` | prototype |
 | 6. Optimization | Member 1 action plans (Avichal), Member 2 settings tuning (Ujjwal), Member 3 safe remediation (Samriddhi) | Member 2: Bayesian optimisation and genetic algorithm | `06-optimization-member2/` | simulated |
+| 7. Grafana | dataset dashboards (Eshita), live telemetry dashboard (Ujjwal) | live exporter, dashboard and a measured demo run | `07-grafana-live-telemetry/` | completed |
 
 ---
 
