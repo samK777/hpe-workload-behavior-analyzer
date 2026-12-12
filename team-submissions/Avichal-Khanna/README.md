@@ -1,7 +1,12 @@
-# Avichal Khanna — team handoff
+# Avichal Khanna
 
-Documented workstream: GMM anomaly detection; optimization Member 1 (Q-learning/contextual bandits) in the December handoff.
+| Work | File | Status |
+|---|---|---|
+| GMM anomaly detection: code | [`src/anomaly_detection/gmm/`](../../src/anomaly_detection/gmm/) | rebuilt from the report |
+| Report | [`gmm-report.pdf`](../../docs/anomaly-detection/evidence/gmm-report.pdf) | completed |
+| Run settings and checklist | [`docs/anomaly-detection/gmm/`](../../docs/anomaly-detection/gmm/) | completed |
+| Output tables | [`results/anomaly-detection/gmm/`](../../results/anomaly-detection/gmm/) | completed |
+| Optimisation Member 1: learned actions | [`member1_recommended_actions.csv`](../../src/optimization/safe_remediation/member1_recommended_actions.csv), rebuilt by Samriddhi | simulated |
+| XGBoost classifier | compared in the [team report](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | code not uploaded |
 
-Add the GMM source, report, repeated-run outputs, and original Member 1 optimizer source/logs if available.
-
-Include source code/notebook, report, outputs/figures, dataset version, run settings and seeds, limitations, and a status label. Do not estimate missing metrics. This is a staging folder; after review, approved artifacts will be linked from the canonical stage folders and `docs/team-contributions.md`.
+Still missing: the original GMM and Member 1 scripts and logs.

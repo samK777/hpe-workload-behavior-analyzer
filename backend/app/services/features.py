@@ -1,5 +1,5 @@
 """Live features in the same form as the V3 training data.
-Raw readings come from the team's own collector (core/hpe_collector.py, SystemCollector.collect, 1.0 s interval),
+Raw readings come from the team's own collector (src/collection/hpe_collector.py, SystemCollector.collect, 1.0 s interval),
 rolling features from preprocess.add_rolling_features (window 5), scaling from the train-split statistics saved in
 models/model_meta.json. Nothing is re-implemented: only the CSV writer is swapped for an in-memory buffer."""
 import json
@@ -18,6 +18,13 @@ from . import windows_model
 MODELS_DIR = config.BACKEND_DIR / "models"
 META_PATH = MODELS_DIR / "model_meta.json"
 HISTORY = windows_model.USUAL_S                # samples kept (30 min, to know what is usual for this machine)
+
+
+class Collecting(RuntimeError):
+    """not enough live samples yet"""
+    def __init__(self, have, need):
+        super().__init__(f"collecting live samples: {have} of {need}")
+        self.have, self.need = have, need
 
 
 class _Rows:
@@ -88,6 +95,16 @@ def meta():
     return _meta
 
 
+def points(seconds):
+    """the newest readings for a chart, oldest first"""
+    cols = ["timestamp", "cpu_percent", "memory_percent", "swap_percent", "disk_read_mbps", "disk_write_mbps", "network_rx_mbps", "network_tx_mbps"]
+    raw = sampler.frame().tail(int(seconds))
+    if raw.empty:
+        return []
+    raw = raw[cols].astype(object)
+    return raw.where(raw.notna(), None).to_dict("records")
+
+
 def build(raw: pd.DataFrame, m=None):
     """raw collector rows (oldest first) -> scaled live feature rows, one per sample"""
     m = m or meta()
@@ -122,7 +139,7 @@ def recent(min_samples=None, keep=60):
     raw = sampler.frame()
     need = min_samples or m["rolling_window"]
     if len(raw) < need:
-        raise RuntimeError(f"collecting live samples: {len(raw)} of {need}")
+        raise Collecting(len(raw), need)
     usual = windows_model.usual_level(raw).tail(keep).reset_index(drop=True)
     raw = raw.tail(keep).reset_index(drop=True)
     return raw, build(raw, m), usual

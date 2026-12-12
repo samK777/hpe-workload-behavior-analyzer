@@ -33,7 +33,19 @@ def _cpu_burn(end_time):
 
 
 def cpu_intensive(duration, intensity="medium"):
-    factor = {"low": 0.5, "medium": 1.0, "high": 1.5}[intensity]
+    # "high" is capped at the same worker count as "medium" (not 1.5x
+    # cores) - oversubscribing every core with pegged, GIL-free worker
+    # processes starves the collector's own sampling thread of CPU time,
+    # causing it to miss its sample interval and fail its own >=80%
+    # sample-count validation (observed on multiple Windows laptops).
+    # A milder cores+2 cap was tried and measured (load_1m did give a
+    # distinct high/medium signal) but its sample-count margin sat right
+    # at the 80% failure line even on this 12-core desktop-class
+    # machine, which is more headroom than the target laptops have -
+    # not safe to ship. Full collapse to "medium" is intentional: it
+    # trades away a distinct "high" tier for cpu_intensive in exchange
+    # for reliability across weaker hardware.
+    factor = {"low": 0.5, "medium": 1.0, "high": 1.0}[intensity]
     cores = os.cpu_count() or 4
     workers = max(1, int(round(cores * factor)))
     end = time.monotonic() + duration
@@ -210,11 +222,20 @@ def normal(duration, intensity="medium"):
 # ============================================================
 
 def stress(duration, intensity="medium"):
+    # "high" stress already means all four resource dimensions are stacked
+    # simultaneously - also pushing each individual sub-workload to ITS OWN
+    # max (1.5x CPU cores + 75% memory + max disk I/O + max network I/O, all
+    # at once) has been observed to starve the collector process itself on
+    # some machines, failing its own sample-count validation. Cap the
+    # sub-workload intensity at "medium" so 'high' stress means "everything
+    # elevated at once", not "everything individually maxed at once".
+    sub_intensity = {"low": "low", "medium": "medium", "high": "medium"}[intensity]
+
     procs = [
-        multiprocessing.Process(target=cpu_intensive, args=(duration,), kwargs={"intensity": intensity}),
-        multiprocessing.Process(target=memory_intensive, args=(duration,), kwargs={"intensity": intensity}),
-        multiprocessing.Process(target=disk_intensive, args=(duration,), kwargs={"intensity": intensity}),
-        multiprocessing.Process(target=network_intensive, args=(duration,), kwargs={"intensity": intensity}),
+        multiprocessing.Process(target=cpu_intensive, args=(duration,), kwargs={"intensity": sub_intensity}),
+        multiprocessing.Process(target=memory_intensive, args=(duration,), kwargs={"intensity": sub_intensity}),
+        multiprocessing.Process(target=disk_intensive, args=(duration,), kwargs={"intensity": sub_intensity}),
+        multiprocessing.Process(target=network_intensive, args=(duration,), kwargs={"intensity": sub_intensity}),
     ]
 
     for p in procs:
@@ -228,7 +249,15 @@ def stress(duration, intensity="medium"):
 # GPU INTENSIVE (Windows-focused; best-effort elsewhere)
 # ============================================================
 
-def _launch_webgl_stress_page(duration):
+def _launch_webgl_stress_page(duration, intensity="medium"):
+    # GLSL ES 1.00 (WebGL1) loop bounds must be compile-time constant
+    # integer literals, so intensity is baked into the shader source as
+    # a literal (via string replace, below) rather than passed in as a
+    # uniform - a uniform-controlled loop bound is not portable across
+    # GPU drivers. More iterations = more per-pixel float math per
+    # frame = real, measurably higher GPU utilization.
+    loop_iters = {"low": 40, "medium": 80, "high": 160}[intensity]
+
     html = """<!doctype html><html><body style="margin:0;background:#000">
 <canvas id="c"></canvas>
 <script>
@@ -241,7 +270,7 @@ const fs = `precision highp float; uniform float t; uniform vec2 r;
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5*r) / min(r.x, r.y);
   vec3 col = vec3(0.0);
-  for (int i = 0; i < 80; i++) {
+  for (int i = 0; i < __LOOP_ITERS__; i++) {
     float fi = float(i);
     vec2 p = uv * (1.0 + fi*0.05) + vec2(sin(t*0.3+fi), cos(t*0.2+fi))*0.5;
     col += 0.02 * vec3(sin(p.x*10.0+t), sin(p.y*10.0-t), sin((p.x+p.y)*10.0+t*2.0));
@@ -272,6 +301,8 @@ function frame(){
 frame();
 </script></body></html>"""
 
+    html = html.replace("__LOOP_ITERS__", str(loop_iters))
+
     path = os.path.join(tempfile.gettempdir(), "hpe_gpu_stress.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -286,7 +317,8 @@ frame();
     webbrowser.open(Path(path).as_uri())
 
     print(
-        "[gpu_intensive] opened a WebGL stress page in your default browser - "
+        f"[gpu_intensive] opened a WebGL stress page (intensity={intensity}, "
+        f"{loop_iters} shader iterations/pixel/frame) in your default browser - "
         "leave it in the foreground while the collector runs, close the tab "
         "manually when done."
     )
@@ -321,7 +353,7 @@ def gpu_intensive(duration, intensity="medium"):
 
     # 2) Fallback: drive the GPU indirectly through the browser's WebGL/compositor.
     try:
-        _launch_webgl_stress_page(duration)
+        _launch_webgl_stress_page(duration, intensity=intensity)
         return
     except Exception as e:
         print(f"[gpu_intensive] WebGL fallback failed ({e}); falling back to CPU load")

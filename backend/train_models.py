@@ -3,6 +3,7 @@
   - Isolation Forest: anomaly_detection_iforest_copod.py (300 trees, contamination 0.10, max_samples 0.8, random_state 42)
   - Random Forest with history: same model, plus mean/std/max of each input over the last 20 s, min_samples_leaf 5
   - Windows model   : Random Forest on real fault tests from Windows laptops, see app/services/windows_model.py
+  - Team detectors  : K-Means distance (Arshita), cluster size (Eshita), HDBSCAN V3.3 (Ashish), see app/services/team_detectors.py
   - COPOD           : anomaly_detection_iforest_copod.py (contamination 0.10)
   - Isolation Forest, normal rows only: same settings, but fit on workload_type == normal and cut at the 99th percentile
     of those rows. This is the one /diagnose uses as an alarm: 87% of V3 is load runs, so the version fit on all rows
@@ -40,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from app import config                                   # noqa: E402
 from app.core import preprocess as pp                    # noqa: E402
 from app.services.features import history                # noqa: E402
-from app.services import windows_model                   # noqa: E402
+from app.services import root_cause, team_detectors, windows_model   # noqa: E402
 from app.core import gmm_anomaly_detection as gmm_av     # noqa: E402  Avichal's script, unchanged
 
 OUT = Path(__file__).parent / "models"
@@ -176,6 +177,11 @@ def main():
                          "flag_rate": float(cop.labels_.mean()), "threshold": float(cop.threshold_)}}
     print("anomaly (fit on all rows, live features):", json.dumps(anomaly))
 
+    team = team_detectors.fit(X_live, df["split"] == "train", SENTINEL)
+    joblib.dump(team, OUT / team_detectors.FILE, compress=3)
+    rates = {k: round(float(f.mean()), 4) for k, (_, _, f) in team_detectors.flags(team, X_live, SENTINEL).items()}
+    print("team detectors, share of the dataset flagged:", rates)
+
     gmm_meta = train_gmm(df, live)
     win_meta = train_windows()
 
@@ -190,6 +196,8 @@ def main():
                           "cv_groupkfold3": cv, "trained_on": "all rows, live features",
                           "source": "train_classifiers_groupkfold.py (Ujjwal)"},
         "gmm": gmm_meta, "windows_model": win_meta,
+        "normal_levels": {mc: root_cause.levels(g) for mc, g in df[df["workload_type"] == "normal"].groupby("machine")},
+        "team_detectors": {k: {"name": team_detectors.OWNERS[k], "dataset_flagged": r} for k, r in rates.items()},
         "random_forest_history": {"window": HISTORY_S, "min_samples_leaf": HISTORY_LEAF, "cv_groupkfold3": cv["history"],
                                   "inputs": "live features + mean, std and max of each over the last 20 s"},
         "isolation_forest_normal": {"threshold": iso_n_threshold, "quantile": NORMAL_QUANTILE, "rows": int(len(X_normal)),

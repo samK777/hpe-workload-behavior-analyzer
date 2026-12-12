@@ -47,8 +47,8 @@ except ImportError as exc:
 WINDOW_VERSION = "3.3"
 WINDOW_INPUT = Path(r"D:\HPE\ALL_MERGED_PREPROCESSED_V3 (1).csv")
 WINDOW_OUTPUT = Path(r"D:\HPE\anomaly detection\version 3.5")
-LOCAL_INPUT = Path("/mnt/user-data/uploads/ALL_MERGED_PREPROCESSED_V3__1_.csv")
-LOCAL_OUTPUT = Path("/mnt/user-data/outputs/V33_Output")
+LOCAL_INPUT = Path(__file__).resolve().parents[3] / "data/processed/ALL_MERGED_PREPROCESSED_V3.csv"
+LOCAL_OUTPUT = Path("V33_Output")
 
 if WINDOW_INPUT.exists():
     INPUT_PATH, OUTPUT_DIR = WINDOW_INPUT, WINDOW_OUTPUT

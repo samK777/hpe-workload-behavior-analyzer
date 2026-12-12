@@ -1,7 +1,10 @@
-# Arshita — team handoff
+# Arshita
 
-Documented workstream: Distance-based anomaly analysis in the November guide; ownership needs confirmation.
+| Work | File | Status |
+|---|---|---|
+| K-Means distance anomaly detection | [`src/anomaly_detection/kmeans_distance/`](../../src/anomaly_detection/kmeans_distance/) | completed |
+| Report | [`kmeans-distance-report.docx`](../../docs/anomaly-detection/evidence/kmeans-distance-report.docx) | completed |
+| Root-cause table for its anomalies | [`results/root-cause-analysis/kmeans-distance/`](../../results/root-cause-analysis/kmeans-distance/) | completed |
+| LightGBM classifier | compared in the [team report](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | code not uploaded |
 
-Add the source notebook/script, exact split and metrics, outputs, and confirm whether you or Eshita owns this method.
-
-Include source code/notebook, report, outputs/figures, dataset version, run settings and seeds, limitations, and a status label. Do not estimate missing metrics. This is a staging folder; after review, approved artifacts will be linked from the canonical stage folders and `docs/team-contributions.md`.
+Result: 5.02% of training rows and 4.69% of test rows flagged. The backend's tests run the method again and get the same numbers.

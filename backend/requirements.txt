@@ -12,3 +12,4 @@ httpx>=0.27
 pytest>=8.0
 pyod>=2.0
 joblib>=1.4
+hdbscan>=0.8.40; platform_system != "Windows" or platform_machine == "AMD64"

@@ -111,6 +111,7 @@ FINAL_COLUMNS = [
     "load_1m",
     "cpu_core_avg",
     "cpu_core_max",
+    "gpu_percent",
     "memory_percent",
     "memory_used_mb",
     "memory_available_mb",
@@ -160,6 +161,34 @@ def default_output_dir():
     if platform.system() == "Windows" and os.path.exists("D:\\"):
         return r"D:\HPE\workload-ai-agent\data\raw"
     return os.path.join(os.path.expanduser("~"), "HPE", "workload-ai-agent", "data", "raw")
+
+
+def experiment_config_path(output_dir, experiment_id):
+    return os.path.join(output_dir, f"experiment_config_{experiment_id}.json")
+
+
+def write_experiment_config(output_dir, experiment_id, config):
+    """
+    Saves the exact settings an experiment was started with, so --resume can
+    later rebuild the IDENTICAL run plan (same seed -> same shuffled order and
+    intensity assignments) instead of guessing at what the original flags were.
+    """
+    path = experiment_config_path(output_dir, experiment_id)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+    return path
+
+
+def load_experiment_config(output_dir, experiment_id):
+    path = experiment_config_path(output_dir, experiment_id)
+    if not os.path.exists(path):
+        raise RunFailure(
+            f"cannot resume '{experiment_id}': no config file found at {path} "
+            f"(only experiments started with this version of the script, which "
+            f"saves this file automatically, can be resumed)"
+        )
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def open_folder(path):
@@ -302,7 +331,12 @@ def run_one(python_exe, output_dir, experiment_id, wt, repeat_index, intensity,
         "--output-dir", output_dir,
     ]
 
-    collector_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    log_dir = os.path.join(output_dir, "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    log_path = os.path.join(log_dir, f"{run_id}.log")
+
+    log_f = open(log_path, "w", encoding="utf-8")
+    collector_proc = subprocess.Popen(cmd, stdout=log_f, stderr=subprocess.STDOUT)
 
     try:
         while True:
@@ -327,12 +361,15 @@ def run_one(python_exe, output_dir, experiment_id, wt, repeat_index, intensity,
         kill_process_tree(collector_proc, gen_proc)
         raise
 
+    finally:
+        log_f.close()
+
     if collector_proc.returncode != 0:
         kill_process_tree(collector_proc, gen_proc)
         raise RunFailure(
-            f"collector for {run_id} exited with code {collector_proc.returncode} "
-            f"(it validates its own sample count internally and fails on overload / "
-            f"I/O errors - see its printed output for the reason)"
+            f"collector for {run_id} exited with code {collector_proc.returncode} - "
+            f"it validates its own sample count internally and fails on overload / I/O "
+            f"errors; see its printed output here for the exact reason: {log_path}"
         )
 
     gen_proc.join(timeout=15)
@@ -359,7 +396,8 @@ def run_one(python_exe, output_dir, experiment_id, wt, repeat_index, intensity,
     if actual_samples < expected_samples * MIN_SAMPLE_FRACTION:
         raise RunFailure(
             f"system CSV for {run_id} has only {actual_samples}/{expected_samples} "
-            f"expected rows - data for this run is incomplete/unreliable"
+            f"expected rows - data for this run is incomplete/unreliable "
+            f"(collector log: {log_path})"
         )
 
     return {
@@ -566,6 +604,7 @@ def merge_results(manifest_rows, output_dir, experiment_id, machine_tag):
                         "load_1m": row.get("load_1m"),
                         "cpu_core_avg": row.get("cpu_core_avg"),
                         "cpu_core_max": row.get("cpu_core_max"),
+                        "gpu_percent": row.get("gpu_percent"),
                         "memory_percent": row.get("memory_percent"),
                         "memory_used_mb": row.get("memory_used_mb"),
                         "memory_available_mb": row.get("memory_available_mb"),
@@ -595,6 +634,13 @@ def parse_args():
     parser.add_argument("--interval", type=float, default=0.5)
     parser.add_argument("--process-interval", type=float, default=5.0)
     parser.add_argument("--cooldown", type=float, default=15.0)
+    parser.add_argument(
+        "--max-retries", type=int, default=1,
+        help="If a run fails validation (e.g. system overload under high-intensity "
+             "stress), retry the SAME run this many times before aborting the whole "
+             "experiment. Default 1 (one retry). The retried run still gets full "
+             "validation - a retry never lowers the data-integrity bar.",
+    )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--experiment", default=None)
     parser.add_argument("--output-dir", default=None)
@@ -602,6 +648,15 @@ def parse_args():
         "--check",
         action="store_true",
         help="Run pre-flight checks only (no workloads run, no data collected) and exit.",
+    )
+    parser.add_argument(
+        "--resume", default=None, metavar="EXPERIMENT_ID",
+        help="Continue a previous experiment that stopped partway through (e.g. "
+             "EXPPROD-WIN-20260905-160513, from an earlier FATAL message or the "
+             "manifest filename). Skips every run already in that experiment's "
+             "manifest and only executes what's left, using that experiment's "
+             "ORIGINAL settings (seed/duration/interval/etc - any of those flags "
+             "passed alongside --resume are ignored, to keep the run plan identical).",
     )
 
     parser.add_argument(
@@ -634,6 +689,10 @@ def parse_args():
         print("ERROR: --cooldown must be >= 0")
         sys.exit(1)
 
+    if args.max_retries < 0:
+        print("ERROR: --max-retries must be >= 0")
+        sys.exit(1)
+
     return args
 
 
@@ -644,17 +703,47 @@ def main():
         print(f"ERROR: hpe_collector.py not found next to this script ({COLLECTOR})")
         sys.exit(1)
 
-    seed = args.seed if args.seed is not None else random.randint(0, 2**31 - 1)
-
     system = platform.system()
     machine_tag = {"Windows": "WIN", "Darwin": "MAC"}.get(system, system.upper())
-    run_start_stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    experiment_id = args.experiment or f"EXPPROD-{machine_tag}-{run_start_stamp}"
-
     output_dir = os.path.abspath(os.path.expanduser(args.output_dir or default_output_dir()))
 
-    workload_types = build_workload_list(args.include_gpu)
-    plan = build_run_plan(workload_types, args.runs_per_type, seed)
+    resuming = args.resume is not None
+
+    if resuming:
+        experiment_id = args.resume
+        try:
+            config = load_experiment_config(output_dir, experiment_id)
+        except RunFailure as e:
+            print(f"FATAL: {e}")
+            sys.exit(1)
+
+        seed = config["seed"]
+        runs_per_type = config["runs_per_type"]
+        duration = config["duration"]
+        interval = config["interval"]
+        process_interval = config["process_interval"]
+        cooldown = config["cooldown"]
+        max_retries = config["max_retries"]
+        include_gpu = config["include_gpu"]
+
+        print(f"Resuming experiment '{experiment_id}' with its ORIGINAL settings "
+              f"(seed {seed}, {runs_per_type} runs/type, {duration}s/run) - any "
+              f"conflicting flags passed alongside --resume are ignored.\n")
+
+    else:
+        seed = args.seed if args.seed is not None else random.randint(0, 2**31 - 1)
+        run_start_stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        experiment_id = args.experiment or f"EXPPROD-{machine_tag}-{run_start_stamp}"
+        runs_per_type = args.runs_per_type
+        duration = args.duration
+        interval = args.interval
+        process_interval = args.process_interval
+        cooldown = args.cooldown
+        max_retries = args.max_retries
+        include_gpu = args.include_gpu
+
+    workload_types = build_workload_list(include_gpu)
+    plan = build_run_plan(workload_types, runs_per_type, seed)
 
     if args.check:
         ok = run_preflight_checks(output_dir, workload_types, plan, args)
@@ -668,25 +757,6 @@ def main():
 
     ensure_gpu_stack(workload_types)
 
-    total_runs = len(plan)
-    samples_per_run = int(args.duration / args.interval)
-    est_system_rows = total_runs * samples_per_run
-    est_wall_seconds = total_runs * (args.duration + args.cooldown)
-
-    print("=" * 70)
-    print("HPE PRODUCTION-GRADE TELEMETRY COLLECTION")
-    print("=" * 70)
-    print(f"Machine           : {system} ({platform.machine()})")
-    print(f"Experiment        : {experiment_id}")
-    print(f"Seed              : {seed}")
-    print(f"Workload types    : {len(workload_types)} -> {', '.join(workload_types)}")
-    print(f"Runs per type     : {args.runs_per_type}  (total runs: {total_runs})")
-    print(f"Duration/run      : {args.duration}s | interval {args.interval}s | cooldown {args.cooldown}s")
-    print(f"Est. system rows  : {est_system_rows}")
-    print(f"Est. wall time    : ~{est_wall_seconds/60:.1f} min (runs are SEQUENTIAL on this machine)")
-    print(f"Output dir        : {output_dir}")
-    print("=" * 70)
-
     manifest_path = os.path.join(output_dir, f"run_manifest_{experiment_id}.csv")
     manifest_fields = [
         "run_index", "run_id", "machine", "experiment_id",
@@ -697,31 +767,90 @@ def main():
     ]
 
     manifest_rows = []
+    completed_keys = set()
+
+    if resuming:
+        if not os.path.exists(manifest_path):
+            print(f"FATAL: cannot resume - manifest not found: {manifest_path}")
+            sys.exit(1)
+
+        with open(manifest_path, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                row["repeat_index"] = int(row["repeat_index"])
+                row["actual_samples"] = int(row["actual_samples"])
+                manifest_rows.append(row)
+                completed_keys.add((row["workload_type"], row["repeat_index"]))
+    else:
+        write_experiment_config(output_dir, experiment_id, {
+            "seed": seed, "runs_per_type": runs_per_type, "duration": duration,
+            "interval": interval, "process_interval": process_interval,
+            "cooldown": cooldown, "max_retries": max_retries, "include_gpu": include_gpu,
+        })
+
+    remaining_plan = [r for r in plan if (r["workload_type"], r["repeat_index"]) not in completed_keys]
+
+    total_runs = len(plan)
+    already_done = len(completed_keys)
+    samples_per_run = int(duration / interval)
+    est_system_rows = total_runs * samples_per_run
+    est_wall_seconds = len(remaining_plan) * (duration + cooldown)
+
+    print("=" * 70)
+    print("HPE PRODUCTION-GRADE TELEMETRY COLLECTION")
+    print("=" * 70)
+    print(f"Machine           : {system} ({platform.machine()})")
+    print(f"Experiment        : {experiment_id}")
+    print(f"Seed              : {seed}")
+    print(f"Workload types    : {len(workload_types)} -> {', '.join(workload_types)}")
+    print(f"Runs per type     : {runs_per_type}  (total runs: {total_runs}, "
+          f"already done: {already_done}, remaining: {len(remaining_plan)})")
+    print(f"Duration/run      : {duration}s | interval {interval}s | cooldown {cooldown}s")
+    print(f"Est. system rows  : {est_system_rows}")
+    print(f"Est. wall time    : ~{est_wall_seconds/60:.1f} min for remaining runs "
+          f"(runs are SEQUENTIAL on this machine)")
+    print(f"Output dir        : {output_dir}")
+    print("=" * 70)
+
     python_exe = sys.executable
     overall_start = time.monotonic()
+    manifest_mode = "a" if (resuming and os.path.exists(manifest_path)) else "w"
 
     try:
-        with open(manifest_path, "w", newline="", encoding="utf-8") as mf:
+        with open(manifest_path, manifest_mode, newline="", encoding="utf-8") as mf:
             writer = csv.DictWriter(mf, fieldnames=manifest_fields)
-            writer.writeheader()
+            if manifest_mode == "w":
+                writer.writeheader()
 
-            for idx, run in enumerate(plan):
+            for offset, run in enumerate(remaining_plan):
+                idx = already_done + offset
                 wt = run["workload_type"]
                 repeat_index = run["repeat_index"]
                 intensity = run["intensity"]
 
                 print(f"\n[{idx + 1}/{total_runs}] {wt} | repeat {repeat_index} | intensity {intensity}")
 
-                result = run_one(
-                    python_exe, output_dir, experiment_id, wt, repeat_index, intensity,
-                    args.duration, args.interval, args.process_interval,
-                )
+                result = None
+
+                for attempt in range(1, max_retries + 2):  # +1 initial attempt, +1 for range end
+                    try:
+                        result = run_one(
+                            python_exe, output_dir, experiment_id, wt, repeat_index, intensity,
+                            duration, interval, process_interval,
+                        )
+                        break
+                    except RunFailure as e:
+                        if attempt <= max_retries:
+                            print(f"  attempt {attempt} failed ({e}) - retrying "
+                                  f"({max_retries - attempt + 1} retr{'y' if max_retries - attempt == 0 else 'ies'} left)")
+                            time.sleep(min(cooldown, 15))
+                        else:
+                            raise
 
                 print(f"  OK - {result['actual_samples']} samples collected")
 
                 elapsed_so_far = time.monotonic() - overall_start
-                avg_per_run = elapsed_so_far / (idx + 1)
-                remaining_runs = total_runs - (idx + 1)
+                avg_per_run = elapsed_so_far / (offset + 1)
+                remaining_runs = len(remaining_plan) - (offset + 1)
                 eta_s = avg_per_run * remaining_runs
                 percent = round(100 * (idx + 1) / total_runs, 1)
 
@@ -747,9 +876,9 @@ def main():
                     "workload_type": wt,
                     "repeat_index": repeat_index,
                     "intensity": intensity,
-                    "planned_duration_s": args.duration,
-                    "interval_s": args.interval,
-                    "process_interval_s": args.process_interval,
+                    "planned_duration_s": duration,
+                    "interval_s": interval,
+                    "process_interval_s": process_interval,
                     "start_timestamp": result["start_timestamp"],
                     "end_timestamp": result["end_timestamp"],
                     "actual_duration_s": result["actual_duration_s"],
@@ -762,9 +891,9 @@ def main():
                 mf.flush()
                 manifest_rows.append({**manifest_row, "experiment_id": experiment_id})
 
-                if idx < total_runs - 1 and args.cooldown > 0:
-                    print(f"  cooldown {args.cooldown}s...")
-                    time.sleep(args.cooldown)
+                if idx < total_runs - 1 and cooldown > 0:
+                    print(f"  cooldown {cooldown}s...")
+                    time.sleep(cooldown)
 
     except RunFailure as e:
         elapsed_so_far = time.monotonic() - overall_start

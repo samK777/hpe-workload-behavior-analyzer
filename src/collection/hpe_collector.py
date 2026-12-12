@@ -8,6 +8,7 @@ import time
 import platform
 import argparse
 import threading
+import subprocess
 from datetime import datetime
 
 import psutil
@@ -71,6 +72,95 @@ WORKLOAD_TYPES = [
 
 
 # ============================================================
+# GPU SAMPLER
+# ============================================================
+# Best-effort GPU utilization via Windows' native "GPU Engine"
+# performance counters - the same source Task Manager's GPU column
+# reads from. Works for any vendor (AMD/Intel/NVIDIA integrated or
+# discrete), unlike nvidia-smi/pynvml which are NVIDIA-only.
+#
+# Polls on its own background thread at a coarser interval than
+# system sampling, because spawning a PowerShell process (~200-400ms)
+# on every 0.5s system sample would itself starve the collector's
+# main sampling loop - the same class of self-inflicted overload bug
+# already fixed in cpu_intensive's worker count. The main loop only
+# ever reads the last cached value, never blocks on it.
+#
+# No-op (always returns 0.0) on macOS/Linux, where this counter set
+# does not exist - keeps the collector working unchanged there.
+
+class GpuSampler:
+
+    POLL_INTERVAL_S = 2.0
+
+    # Sums the "Utilization Percentage" of every 3D-engine instance
+    # across every process - an approximation of overall GPU busy-ness
+    # (mirrors, but does not exactly replicate, Task Manager's GPU%).
+    _PS_COMMAND = (
+        "(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' "
+        "-ErrorAction SilentlyContinue).CounterSamples | "
+        "Measure-Object -Property CookedValue -Sum | "
+        "Select-Object -ExpandProperty Sum"
+    )
+
+    def __init__(self):
+
+        self._value = 0.0
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._thread = None
+
+        if IS_WINDOWS:
+
+            self._thread = threading.Thread(
+                target=self._poll_loop,
+                name="gpu-sampler",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def _poll_loop(self):
+
+        while not self._stop_event.is_set():
+
+            try:
+
+                result = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", self._PS_COMMAND],
+                    capture_output=True,
+                    text=True,
+                    timeout=self.POLL_INTERVAL_S * 3,
+                )
+
+                raw = (result.stdout or "").strip()
+                value = max(0.0, min(float(raw), 100.0)) if raw else 0.0
+
+                with self._lock:
+                    self._value = value
+
+            except Exception:
+
+                # GPU sampling is best-effort - any failure (no GPU
+                # Engine counter set, PowerShell unavailable, timeout)
+                # just leaves the last known value in place.
+                pass
+
+            self._stop_event.wait(self.POLL_INTERVAL_S)
+
+    def sample(self):
+
+        with self._lock:
+            return round(self._value, 2)
+
+    def stop(self):
+
+        self._stop_event.set()
+
+        if self._thread is not None:
+            self._thread.join(timeout=3)
+
+
+# ============================================================
 # SYSTEM COLLECTOR
 # ============================================================
 
@@ -97,6 +187,8 @@ class SystemCollector:
         self.file = None
 
         self.writer = None
+
+        self.gpu_sampler = GpuSampler()
 
 
     # ========================================================
@@ -129,6 +221,10 @@ class SystemCollector:
             "load_1m",
             "cpu_core_avg",
             "cpu_core_max",
+
+            # GPU (Windows only - "GPU Engine" perf counters; 0.0 on
+            # macOS/Linux, where this counter set does not exist)
+            "gpu_percent",
 
             # Memory
             "memory_percent",
@@ -601,6 +697,9 @@ class SystemCollector:
             "cpu_core_max":
                 cpu_core_max,
 
+            "gpu_percent":
+                self.gpu_sampler.sample(),
+
             "memory_percent":
                 round(
                     memory_percent,
@@ -678,6 +777,8 @@ class SystemCollector:
         if self.file:
 
             self.file.close()
+
+        self.gpu_sampler.stop()
 
 
 # ============================================================

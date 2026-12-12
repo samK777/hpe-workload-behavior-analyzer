@@ -11,6 +11,8 @@ The supplied short report and weekly summary describe a run-aware train/test spl
 | Random Forest, selected top features | 30 | 70.27% | 0.714 |
 | Random Forest importance, best tested k | 30 | 70.47% | 0.709 |
 
-The last two rows conflict as a headline result. Preserve both as separate reported rows until the original notebook/script and run outputs establish whether these were different experiments or a report inconsistency. The classification implementation and run configuration were not present in the supplied folder, so these figures are documented as report claims pending code-level reproduction.
+The last two rows conflict as a headline result. Preserve both as separate reported rows until the original notebook/script and run outputs establish whether these were different experiments or a report inconsistency. These figures are report claims: their original script was not supplied.
+
+The team's reproducible benchmark is in `src/classification/` and `evidence/`: with whole runs kept out of training, Random Forest scores 56.7%, LightGBM 52.5% and XGBoost 51.0%.
 
 The reports emphasize run-aware splits, excluding workload labels and run identifiers from predictors, and fitting imputers/scalers on training data only. They also report StandardScaler as the best tested scale-sensitive baseline; tree-based Random Forest does not need scaled duplicates.

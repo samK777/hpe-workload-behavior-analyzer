@@ -18,11 +18,12 @@ Study how workloads affect system telemetry, identify unusual observations, use 
 | Area | Status in this repository |
 |---|---|
 | Collection scripts and merged telemetry | Available; data provenance and sharing scope documented in `data/README.md`. |
-| Preprocessing and feature engineering | Processed datasets and reports available; a unified reusable preprocessing package is not yet supplied. |
-| Classification | Reported comparisons available; source run details/results require reconciliation. |
-| Anomaly detection | Multiple reports and selected source scripts available; some method scripts remain missing. |
+| Preprocessing and feature engineering | Processed datasets, reports and the shared scripts are in `src/preprocessing/`. |
+| Classification | Random Forest code and the three-model comparison available; XGBoost and LightGBM code not uploaded. |
+| Anomaly detection | Code, reports and outputs for seven methods available. |
 | RCA | V3.3 attribution and cohort outputs available; causal validation is not established. |
-| Optimization | Proposal, prototype, simulation reviews, and one bounded resource-use trial available; no production execution or recovery claim. |
-| Frontend/backend and RAG | Discussed as future work; no implementation evidence supplied. |
+| Optimization | Configuration search, safety rules and one bounded trial available; the backend applies fixes to its own test containers. No production claim. |
+| Backend | Available in `backend/`, with an API guide for a frontend. |
+| Frontend and RAG | Not started in this repository. |
 
 See the [architecture](architecture.md), [contribution map](team-contributions.md), and [progress log](progress-log.md).

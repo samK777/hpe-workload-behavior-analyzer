@@ -1,32 +1,48 @@
 # HPE Workload Behavior Analyzer & System Optimization Agent
 
-An experimental project for collecting workload telemetry, studying workload behavior, detecting unusual observations, investigating diagnostic signals, and prototyping constrained remediation.
+Watches a machine's telemetry, recognises what kind of load it is under, spots unusual behaviour, explains which readings caused it, and tries a safe fix that is undone if it does not help.
 
-## Current project status
+A team project by Arshita, Ashish Lawaniya, Avichal Khanna, Eshita, Samriddhi Kapoor and Ujjwal Kalra.
 
-The repository now includes collection code, processed telemetry, several anomaly-detection experiments, V3.3 HDBSCAN and RCA outputs, and a safe-remediation prototype with a bounded synthetic resource-use trial. It does **not** yet demonstrate production remediation, application recovery, or a complete frontend/backend service. See [project status](docs/project-overview.md) and the [architecture](docs/architecture.md).
+## Start here
+| I want to | Go to |
+|---|---|
+| run the service | [`backend/README.md`](backend/README.md) |
+| connect a frontend | [`backend/API.md`](backend/API.md) |
+| see how the parts fit together | [`docs/architecture.md`](docs/architecture.md) |
+| see who did what | [`docs/team-contributions.md`](docs/team-contributions.md) |
+| add my work | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
-## Workflow
+## Layout
+Folders follow the project's stages. Each file is stored once.
 
-Workload generation → telemetry collection → preprocessing and feature engineering → workload classification and anomaly-detection experiments → root-cause analysis (RCA) → constrained optimization/remediation prototype → controlled evaluation.
+| Stage | Code | Reports | Outputs |
+|---|---|---|---|
+| 1. Collection | [`src/collection/`](src/collection/) | [`docs/data-collection.md`](docs/data-collection.md) | [`data/`](data/) |
+| 2. Preprocessing | [`src/preprocessing/`](src/preprocessing/) | [`docs/preprocessing/`](docs/preprocessing/) | [`data/processed/`](data/processed/) |
+| 3. Classification | [`src/classification/`](src/classification/) | [`docs/classification/`](docs/classification/) | in the reports |
+| 4. Anomaly detection | [`src/anomaly_detection/`](src/anomaly_detection/), one folder per method | [`docs/anomaly-detection/`](docs/anomaly-detection/) | [`results/anomaly-detection/`](results/anomaly-detection/) |
+| 5. Root cause | [`src/incident_detection/`](src/incident_detection/) | [`docs/root-cause-analysis/`](docs/root-cause-analysis/) | [`results/root-cause-analysis/`](results/root-cause-analysis/) |
+| 6. Optimization | [`src/optimization/`](src/optimization/) | [`docs/optimization/`](docs/optimization/) | [`results/optimization/`](results/optimization/) |
+| 7. Monitoring | [`src/monitoring/`](src/monitoring/) | [`docs/monitoring/`](docs/monitoring/) | Grafana dashboards |
+| The service | [`backend/`](backend/) | [`backend/API.md`](backend/API.md) | |
 
-The anomaly labels are unsupervised score thresholds; the dataset does not provide ground-truth fault labels. Detection proportions and proxy evaluations must not be described as supervised anomaly accuracy. RCA outputs are diagnostic associations and candidate explanations, not causal proof. Optimization outputs are simulated or bounded synthetic trials unless a report explicitly documents otherwise.
+`team-submissions/<Name>/README.md` lists each person's files.
 
-## Repository guide
+## Run a script from `src/`
+From the repository root:
+```bash
+python -m venv .venv
+.venv/bin/pip install -r src/requirements.txt
+.venv/bin/python src/anomaly_detection/dendrogram/dendrogram_anomaly_detection.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv
+```
+The K-Means, cluster-size, HDBSCAN and hierarchical scripts find the dataset themselves. Scripts write their output tables to the folder you run them from.
 
-- [`src/collection/`](src/collection/) — telemetry collector, experiment runner, workload generators.
-- [`data/`](data/) — committed source metrics and versioned processed datasets; see [`data/README.md`](data/README.md).
-- [`src/anomaly_detection/`](src/anomaly_detection/) and [`docs/anomaly-detection/`](docs/anomaly-detection/) — detection scripts, reports, and evidence.
-- [`results/anomaly-detection/`](results/anomaly-detection/) — V3.3 generated tables.
-- [`results/root-cause-analysis/`](results/root-cause-analysis/) — RCA tables and method notes.
-- [`src/optimization/`](src/optimization/) — safe-remediation prototype and trial records.
-- [`team-submissions/`](team-submissions/) — per-person handoff folders for upcoming reviewed contributions.
-- [`docs/team-contributions.md`](docs/team-contributions.md) and [`docs/progress-log.md`](docs/progress-log.md) — owners, status, and project chronology.
-
-## Reproduction
-
-The collection and analysis scripts are submitted artifacts. Some scripts retain machine-specific paths or assumptions from the original run. Review each script's header and its linked report before running it; the project does not yet provide a single environment lockfile or one-command end-to-end reproduction. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to add verified work.
+## What the numbers mean
+- The dataset has no confirmed anomaly labels. A detector's percentage is how much it flagged, not its accuracy.
+- Root-cause output is a lead, not proof of the cause.
+- Optimiser results are simulated. The backend measures real before-and-after readings, but only on test containers it starts itself.
+- There is no frontend in this repository yet.
 
 ## Data and sharing
-
-Telemetry can contain host/process details. Only use the committed datasets for project work and do not add new raw data, identifiers, credentials, chat exports, virtual environments, or machine-specific metadata without review and approval. Large datasets should be versioned deliberately and documented in `data/README.md`.
+Telemetry can contain host and process details. Do not add new raw data, identifiers, credentials, chat exports or virtual environments without review. See [`data/README.md`](data/README.md).

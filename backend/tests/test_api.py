@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app import config
 from app.main import app
-from app.services import optimiser, remediation
+from app.services import containers, optimiser, remediation, safety
 
 client = TestClient(app)
 
@@ -40,7 +40,7 @@ def test_recommendations():
     r = client.get("/recommendations", params={"scenario": "memory_pressure", "severity": "high"}).json()
     row = r["recommendations"][0]
     assert r["simulated"] and set(row["settings"]) == set(config.KNOBS)
-    assert client.get("/recommendations", params={"scenario": "nope"}).status_code == 404
+    assert client.get("/recommendations", params={"scenario": "nope"}).status_code == 422
 
 
 @pytest.mark.parametrize("method", ["random", "bo", "ga"])
@@ -72,12 +72,12 @@ def test_bad_requests():
 
 def test_safety_check():
     ok = {"cpu_cap": 0.5, "mem_cap": 0.5, "io_cap": 1, "net_cap": 1, "workers": 4, "priority": 0.5}
-    assert remediation.safety_check(ok)["passed"]
+    assert safety.check_settings(ok)["passed"]
     bad = {**ok, "cpu_cap": 0.0}
-    c = remediation.safety_check(bad)
+    c = safety.check_settings(bad)
     assert not c["passed"] and "cpu_cap" in c["problems"][0]
-    r = client.post("/fix/apply", json={"container": "x", "settings": bad})
-    assert r.status_code == 422
+    for wrong in [{**ok, "workers": 2.5}, {**ok, "cpu_cap": float("nan")}, {k: v for k, v in ok.items() if k != "priority"}]:
+        assert not safety.check_settings(wrong)["passed"]
 
 
 def test_telemetry():
@@ -86,27 +86,27 @@ def test_telemetry():
 
 
 def test_diagnose_answers_or_says_why():
-    assert client.post("/diagnose").status_code in (200, 503)
+    assert client.get("/diagnose").status_code in (200, 503)
 
 
 def test_reports():
     names = client.get("/reports").json()["reports"]
     if names:
-        assert client.get(f"/reports/{names[0]}").status_code == 200
+        assert client.get(names[0]["url"]).status_code == 200
     assert client.get("/reports/..%2F..%2Fsecret.pdf").status_code == 404
 
 
-docker = pytest.mark.skipif(not remediation.docker_status()["available"], reason="Docker/Colima not running")
+docker = pytest.mark.skipif(not containers.docker_status()["available"], reason="Docker/Colima not running")
 
 
 @docker
 def test_refuses_containers_it_did_not_start():
-    cid = remediation._docker("run", "-d", "alpine:3.20", "sleep", "60")[:12]
+    cid = containers.docker("run", "-d", "alpine:3.20", "sleep", "60")[:12]
     try:
         r = client.post("/fix/apply", json={"container": cid, "scenario": "cpu_saturation", "severity": "high"})
         assert r.status_code == 403
     finally:
-        remediation._docker("rm", "-f", cid)
+        containers.docker("rm", "-f", cid)
 
 
 @docker
@@ -117,18 +117,18 @@ def test_real_fix_then_rollback_restores_limits(monkeypatch):
     cid = w["container"]
     try:
         time.sleep(3)
-        before = remediation._limits(cid)
+        before = containers.limits(cid)
         r = client.post("/fix/apply", json={"container": cid, "scenario": "cpu_saturation", "severity": "high"}).json()
         res = wait(r["job_id"], timeout=90)["result"]
         assert res["applied"] and not res["simulated"] and not res["enforce_errors"]
         if res["recovered"]:
-            assert remediation._limits(cid)["NanoCpus"] > 0          # the cap is in place
+            assert containers.limits(cid)["NanoCpus"] > 0          # the cap is in place
             rb = client.post("/fix/rollback", json={"fix_id": res["fix_id"]}).json()
         else:
             rb = res["rollback"]                                     # rolled back automatically
-        assert not any(str(v).startswith("failed") for v in rb["restored"].values())
-        after = remediation._limits(cid)
-        assert after["NanoCpus"] in (0, before["NanoCpus"], int(remediation._host()["cpus"] * 1e9))
+        assert set(rb["restored"].values()) == {"as before the fix"}
+        after = containers.limits(cid)
+        assert after["NanoCpus"] in (0, before["NanoCpus"], int(containers.host()["cpus"] * 1e9))
     finally:
         client.delete(f"/workloads/{cid}")
 
@@ -141,7 +141,7 @@ def test_fix_dry_run_by_default(monkeypatch):
         r = client.post("/fix/apply", json={"container": w["container"], "scenario": "cpu_saturation",
                                             "severity": "high"}).json()
         res = wait(r["job_id"])["result"]
-        assert res["dry_run"] and not res["applied"] and res["would_run"]
+        assert res["dry_run"] and not res["applied"] and res["would_set"]
     finally:
         client.delete(f"/workloads/{w['container']}")
 
@@ -184,20 +184,21 @@ def test_report_incident():
 def test_network_cap_applied_and_removed(monkeypatch):
     monkeypatch.setattr(config, "AUTO_APPLY", True)
     monkeypatch.setattr(config, "HORIZON", 20.0)
-    w = client.post("/workloads", json={"kind": "network"}).json()
+    w = client.post("/workloads", json={"kind": "network", "intensity": "high"}).json()
     cid = w["container"]
     try:
         time.sleep(3)
         settings = {"cpu_cap": 1.0, "mem_cap": 1.0, "io_cap": 1.0, "net_cap": 0.10, "workers": 4, "priority": 0.5}
-        before = remediation.measure(cid)["readings"]["network_packets_per_s"]
+        before = containers.measure(cid)["readings"]["network_packets_per_s"]
         r = client.post("/fix/apply", json={"container": cid, "settings": settings}).json()
+        assert r["source"] == "given"
         res = wait(r["job_id"], timeout=90)["result"]
         assert "net_cap" in res["enforced"] and not res["enforce_errors"]
         after = res["stress_after"]["readings"]["network_packets_per_s"]
         assert after < before / 3, (before, after)
         if res["recovered"]:
             client.post("/fix/rollback", json={"fix_id": res["fix_id"]})
-        assert "tbf" not in remediation._tc(cid, "qdisc", "show", "dev", "eth0")
+        assert "tbf" not in containers.tc(cid, "qdisc", "show", "dev", "eth0")
     finally:
         client.delete(f"/workloads/{cid}")
 
@@ -236,7 +237,7 @@ def test_diagnose_live_endpoint():
     import time as _t
     _feat.sampler.start()
     for _ in range(20):
-        r = client.post("/diagnose")
+        r = client.get("/diagnose")
         if r.status_code == 200:
             break
         _t.sleep(1)
@@ -290,6 +291,7 @@ def test_no_alarm_means_no_scenario(monkeypatch):
     monkeypatch.setattr(_diag, "stages", lambda *a: (st.assign(alarm=False, workload_type="stress"), p, labels))
     out = _diag.diagnose(row, X)
     assert out["problem"] is False and out["scenario"] is None and out["workload_type"] == "normal"
+    assert out["summary"] == "Nothing looks wrong." and out["root_cause"] is None
 
 
 @_needs_models
@@ -395,8 +397,9 @@ def test_windows_diagnosis_end_to_end():
     r = raw.loc[: step.index[60]]
     usual, X = _wm.usual_level(r), _feat.build(r)
     out = _diag.diagnose(r.tail(60).reset_index(drop=True), X.tail(60).reset_index(drop=True), "WIN",
-                         usual.tail(60).reset_index(drop=True))
+                         usual.tail(60).reset_index(drop=True), readings=r)
     assert out["problem"] and out["workload_type"] == "network_intensive" and out["scenario"] == "network_flood"
+    assert out["summary"].startswith("Something looks wrong: network load (Network download is")
     assert out["alarm_raised_by"] == ["windows_model"] and 0 < out["usual_level"]["memory_percent"] < 100
     old = _diag.diagnose(r.tail(60).reset_index(drop=True), X.tail(60).reset_index(drop=True), "MAC", usual.tail(60))
     assert "usual_level" not in old                                    # macOS keeps the V3 models
