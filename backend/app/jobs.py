@@ -20,11 +20,15 @@ class Progress:
             _live[self.job_id] = {"done": int(done), "total": int(total)}
 
 
+_mine = set()              # jobs started since this backend came up
+
+
 def submit(kind, params, fn, simulated):
     """fn(params, progress) -> result dict. Returns the job row."""
     job = store.insert("jobs", {"kind": kind, "status": "queued", "params": params, "simulated": simulated,
                                 "result": None, "error": None, "updated_at": now()})
     job_id = job["id"]
+    _mine.add(job_id)
 
     def run():
         store.update("jobs", job_id, {"status": "running", "updated_at": now()})
@@ -41,8 +45,14 @@ def submit(kind, params, fn, simulated):
 
 def get(job_id):
     job = store.get("jobs", job_id)
-    if job is None:
-        return None
+    return None if job is None else view(job)
+
+
+def view(job):
+    """adds live progress; a job cut off by a restart is reported as failed instead of running for ever"""
+    job_id = job["id"]
+    if job["status"] in ("queued", "running") and job_id not in _mine:
+        return {**job, "status": "failed", "error": "the backend was restarted while this job was running"}
     p = _live.get(job_id)
     if p:
         job["progress"] = {**p, "text": f"{p['done']} of {p['total']}"}

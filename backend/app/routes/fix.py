@@ -1,124 +1,182 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
-from .. import config, jobs
+from .. import config
 from ..db import store
-from ..models import FixRequest, IncidentRequest, RollbackRequest, WorkloadRequest
-from ..services import optimiser, remediation
-from ..services.remediation import DockerError
+from ..errors import ApiError
+from ..models import FixRequest, IncidentRequest, ModeRequest, RollbackRequest, WorkloadRequest
+from ..services import containers, remediation, safety, telemetry
 from ..services.watcher import watcher
 
-router = APIRouter(tags=["remediation"])
+router = APIRouter()
+Limit = Query(50, ge=1, le=500)
 
 
-def _docker_errors(fn):
-    try:
-        return fn()
-    except PermissionError as e:
-        raise HTTPException(403, str(e))
-    except (DockerError, ValueError, KeyError) as e:
-        raise HTTPException(400, str(e))
-
-
-@router.get("/fix/status")
-def status():
-    return {"auto_apply": config.AUTO_APPLY, "fix_mode": config.FIX_MODE, "docker": remediation.docker_status(),
-            "theta": config.THETA, "horizon_s": config.HORIZON,
-            "enforced_knobs": remediation.ENFORCED, "not_enforced_knobs": remediation.NOT_ENFORCED}
-
-
-@router.post("/workloads", status_code=201)
-def start_workload(req: WorkloadRequest):
-    """start a test workload in an agent-owned container (the only kind the agent will fix)"""
-    return _docker_errors(lambda: remediation.start_workload(req.kind, req.memory_mb))
-
-
-@router.get("/workloads")
+# ------------------------------------------------------------------ test workloads
+@router.get("/workloads", tags=["workloads"])
 def workloads():
-    return {"workloads": _docker_errors(remediation.list_workloads)}
+    """the agent's own containers"""
+    return {"workloads": containers.list_workloads()}
 
 
-@router.delete("/workloads/{container}")
+@router.post("/workloads", status_code=201, tags=["workloads"])
+def start_workload(req: WorkloadRequest):
+    """start a test workload in a container the agent owns, the only kind it will ever fix.
+    The very first start builds the image and can take a minute or two."""
+    most = int(containers.host()["memory_bytes"] * 0.8 / 1024 ** 2)
+    if req.kind in ("memory", "stress") and req.memory_mb > most:
+        raise ApiError(422, "invalid_input", f"memory_mb: at most {most} on this Docker machine")
+    return containers.start_workload(req.kind, req.memory_mb, req.intensity)
+
+
+@router.delete("/workloads/{container}", tags=["workloads"])
 def stop_workload(container: str):
-    return _docker_errors(lambda: remediation.stop_workload(container))
+    """stop and remove one of the agent's containers"""
+    return containers.stop_workload(container)
 
 
-@router.get("/workloads/{container}/stress")
+@router.get("/workloads/{container}/stress", tags=["workloads"])
 def container_stress(container: str):
-    return _docker_errors(lambda: {**remediation.measure(container), "simulated": False})
+    """measured stress of one container, right now (takes 3 to 5 seconds)"""
+    containers.owned(container)
+    return {**containers.measure(container), "simulated": False}
 
 
-@router.post("/fix/apply", status_code=202)
+@router.get("/workloads/{container}/suggestion", tags=["workloads"])
+def suggestion(container: str):
+    """measure one container, name its scenario and give the checked fix for it; changes nothing (takes about 10 seconds)"""
+    containers.owned(container)
+    return _suggest(container)
+
+
+def _suggest(container):
+    samples = [containers.measure(container) for _ in range(3)]
+    worst = {r: max(s[r] for s in samples) for r in telemetry.RESOURCES}
+    scenario = safety.scenario_of(samples)
+    fix = safety.fix_for(scenario, worst) if scenario else None
+    return {"container": container, "problem": scenario is not None, "stress": worst, "scenario": scenario,
+            "severity": fix and fix["severity"], "severity_note": "the closest of the dataset's three levels", "fix": fix}
+
+
+# ------------------------------------------------------------------ fixes
+@router.get("/fix/status", tags=["fixes"])
+def status():
+    """is fixing switched on, in which mode, and is Docker running"""
+    return {"auto_apply": config.AUTO_APPLY, "fix_mode": config.FIX_MODE, "docker": containers.docker_status(),
+            "theta": config.THETA, "horizon_s": config.HORIZON, "how_each_setting_is_applied": remediation.ENFORCED}
+
+
+@router.put("/fix/mode", tags=["fixes"])
+def set_mode(req: ModeRequest):
+    """manual = only report, approve = report with a checked fix and wait for POST /fix/apply, auto = apply it as well"""
+    config.FIX_MODE = req.mode
+    return {"fix_mode": config.FIX_MODE, "auto_apply": config.AUTO_APPLY,
+            "note": None if config.AUTO_APPLY else "AUTO_APPLY is off in backend/.env, so fixes are dry runs and nothing is changed"}
+
+
+@router.post("/fix/apply", status_code=202, tags=["fixes"])
 def apply(req: FixRequest):
-    """safety check -> apply -> measure -> keep or roll back. Dry run unless AUTO_APPLY=true."""
+    """Fix one of the agent's containers: safety check, apply, measure, keep or roll back. Poll GET /jobs/{job_id}.
+    With only `container` it measures first and picks the fix that passes the safety rules for what it measured (about 10 s). A dry run unless AUTO_APPLY=true.
+    409 `needs_review`: no recommendation passed the safety rules; send approve_review: true to try anyway."""
+    containers.owned(req.container)
+    if not containers.running(req.container):
+        raise ApiError(409, "conflict", f"container {req.container} is not running")
+    if bool(scenario := req.scenario) != bool(severity := req.severity) and not req.settings:
+        raise ApiError(422, "invalid_input", "give both scenario and severity, or neither")
+    if req.incident_id and store.get("incidents", req.incident_id) is None:
+        raise HTTPException(404, "no such incident")
     if req.settings:
         settings, source = req.settings.model_dump(), "given"
-    elif req.scenario and req.severity:
-        rec = optimiser.recommendations(req.scenario, req.severity)
-        if not rec:
-            raise HTTPException(404, "no recommendation for that scenario/severity")
-        settings, source = rec[0]["settings"], f"recommendation ({rec[0]['method']}, simulated)"
     else:
-        raise HTTPException(422, "give settings, or scenario and severity")
-    check = remediation.safety_check(settings)
+        if scenario and severity:
+            review = safety.review(scenario, severity)
+        else:
+            s = _suggest(req.container)
+            scenario, severity, review = s["scenario"], s["severity"], s["fix"]
+            if scenario is None:
+                raise ApiError(409, "no_problem", "nothing is too high in this container, so there is nothing to fix", s["stress"])
+        if not review["approved"] and not req.approve_review:
+            raise ApiError(409, "needs_review", review["message"], review)
+        if review["approved"]:
+            settings, source = review["settings"], review["source"]
+        else:                                        # a person said yes: the one with the best prediction
+            chosen = max((c for c in review.get("tried", []) + review["checked"] if c["settings"]), key=lambda c: c["predicted_success"] or 0)
+            settings, source = chosen["settings"], f"{chosen['source']}, approved by a person"
+    check = safety.check_settings(settings)
     if not check["passed"]:
-        raise HTTPException(422, {"safety_check": check})
-    _docker_errors(lambda: remediation._owned(req.container))
-
-    def work(p, progress):
-        return remediation.apply_fix(req.container, settings, req.scenario, req.severity, source, progress,
-                                     req.incident_id)
-
-    job = jobs.submit("fix", {"container": req.container, "settings": settings, "source": source,
-                              "auto_apply": config.AUTO_APPLY}, work, simulated=False)
-    return {"job_id": job["id"], "auto_apply": config.AUTO_APPLY, "settings": settings, "source": source,
-            "safety_check": check, "simulated": False}
+        raise ApiError(422, "unsafe_settings", "; ".join(check["problems"]), check)
+    job = remediation.start_fix(req.container, settings, scenario, severity, source, req.incident_id)
+    return {"job_id": job["id"], "poll": f"/jobs/{job['id']}", "dry_run": not config.AUTO_APPLY, "scenario": scenario, "severity": severity,
+            "settings": settings, "source": source, "safety_check": check, "simulated": False}
 
 
-@router.post("/fix/rollback")
-def rollback(req: RollbackRequest):
-    if req.fix_id:
-        return _docker_errors(lambda: remediation.rollback(req.fix_id))
-    row = _docker_errors(remediation.rollback_last)
+@router.post("/fix/rollback", tags=["fixes"])
+def rollback(req: RollbackRequest | None = None):
+    """undo one fix, or the last one that is still in place when no fix_id is given"""
+    row = remediation.rollback(req.fix_id) if req and req.fix_id else remediation.rollback_last()
     if row is None:
         raise HTTPException(404, "no active fix to undo")
     return row
 
 
-@router.get("/fixes")
-def fixes(limit: int = 50):
+@router.get("/fixes", tags=["fixes"])
+def fixes(limit: int = Limit):
+    """newest first; status: applying, kept or rolled_back"""
     return {"fixes": store.list("fixes", limit=limit)}
 
 
-@router.get("/incidents")
-def incidents(limit: int = 50):
-    return {"incidents": store.list("incidents", limit=limit), "fixes": store.list("fixes", limit=limit),
-            "rollbacks": store.list("rollbacks", limit=limit)}
+@router.get("/fixes/{fix_id}", tags=["fixes"])
+def fix(fix_id: str):
+    row = store.get("fixes", fix_id)
+    if row is None:
+        raise HTTPException(404, "no such fix")
+    return {**row, "rollbacks": store.list("rollbacks", fix_id=fix_id)}
 
 
-@router.post("/incidents", status_code=201)
+# ------------------------------------------------------------------ incidents
+@router.get("/incidents", tags=["incidents"])
+def incidents(limit: int = Limit):
+    """newest first"""
+    return {"incidents": store.list("incidents", limit=limit)}
+
+
+@router.get("/incidents/{incident_id}", tags=["incidents"])
+def incident(incident_id: str):
+    """one problem with every fix tried for it"""
+    row = store.get("incidents", incident_id)
+    if row is None:
+        raise HTTPException(404, "no such incident")
+    return {**row, "fixes": store.list("fixes", incident_id=incident_id)}
+
+
+@router.post("/incidents", status_code=201, tags=["incidents"])
 def report_incident(req: IncidentRequest):
-    """a problem reported by a person (chat or button), with the live readings at that moment"""
-    from ..services import telemetry
-    snap = telemetry.snapshot()
-    return store.insert("incidents", {"source": req.source, "scenario": req.scenario, "severity": req.severity,
-                                      "telemetry": snap, "diagnosis": {"user_text": req.text,
-                                                                       "stress": telemetry.stress(snap),
-                                                                       "models": "pending"}})
+    """a problem reported by a person (chat or button), saved with the live readings and the diagnosis at that moment"""
+    snap, found = telemetry.snapshot(), watcher.diagnose()
+    return store.insert("incidents", {"source": req.source, "scenario": req.scenario or (found or {}).get("scenario"), "severity": req.severity,
+                                      "telemetry": snap, "diagnosis": {"user_text": req.text, "stress": telemetry.stress(snap), **(found or {})}})
 
 
-@router.get("/watch")
+# ------------------------------------------------------------------ auto-watch
+@router.get("/watch", tags=["watch"])
 def watch_status():
+    """is the agent watching, its last check, and the problem that is open now"""
     return watcher.status()
 
 
-@router.post("/watch/{action}")
-def watch_control(action: str):
-    if action == "start":
-        watcher.start()
-    elif action == "stop":
-        watcher.stop()
-    elif action == "check":
-        return watcher.check()
-    else:
-        raise HTTPException(404, "use start, stop or check")
+@router.post("/watch/start", tags=["watch"])
+def watch_start():
+    watcher.start()
     return watcher.status()
+
+
+@router.post("/watch/stop", tags=["watch"])
+def watch_stop():
+    watcher.stop()
+    return watcher.status()
+
+
+@router.post("/watch/check", tags=["watch"])
+def watch_check():
+    """check this machine once, now"""
+    return watcher.check()

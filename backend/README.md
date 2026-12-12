@@ -1,64 +1,105 @@
-# Backend: HPE Workload Analyser optimisation agent
+# Backend: HPE Workload Analyser
 
-FastAPI service that does the judging and fixing. Every decision comes from the team's own models.
-See `../BACKEND_PLAN.md` for the full plan.
+FastAPI service that watches a machine, says what is wrong and why, finds a fix, applies it and rolls it back if it does not help.
+Every decision comes from the team's own models; no paid or outside AI is called.
+
+**Building a frontend? Read [API.md](API.md)**: every endpoint, the error format and copy-paste code.
 
 ## Run
+Needs Python 3.10 or newer, from a full clone of this repository (the dataset is in `data/processed/`).
 ```bash
 cd backend
-cp .env.example .env            # add SUPABASE_SERVICE_ROLE_KEY; without it data is kept in memory
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python train_models.py                       # once, about 2 minutes: builds models/
 .venv/bin/uvicorn app.main:app --port 8000
 ```
-API docs: http://localhost:8000/docs. Tests: `.venv/bin/python -m pytest -q`.
-Real fixes need Docker: `colima start --cpu 2 --memory 2`.
+On Windows use `.venv\Scripts\python` in place of `.venv/bin/python`, and `.venv\Scripts\python -m uvicorn app.main:app --port 8000`.
 
-## Endpoints
-| Endpoint | Does | Status |
+Open http://localhost:8000/docs to try it. Settings are optional: copy `.env.example` to `.env`. Without a Supabase key history is kept in memory.
+Fixes need Docker (macOS: `colima start --cpu 2 --memory 2`) and `AUTO_APPLY=true`; without it every fix is a dry run.
+
+Tests: `.venv/bin/python -m pytest -q` (the ones that need Docker are skipped when it is off).
+
+## What it does
+1. **Watch**: one reading per second with the team's collector.
+2. **Diagnose**: is something wrong, and what (see "How /diagnose decides").
+3. **Explain**: which readings are furthest from usual, and the busiest programs (`app/services/root_cause.py`).
+4. **Find a fix**: Member 1's and Member 2's settings are tried in the simulator on the stress that was measured. If none reaches 80% predicted
+   recovery, Member 2's optimiser searches for that stress. Member 3's rules check every candidate; if nothing passes, a person decides.
+5. **Apply and check**: limits are set on the container, stress is measured for up to 2 minutes, and the fix is kept only if stress stays
+   below 0.30 for 3 measurements in a row. Otherwise everything is put back.
+
+Steps 4 and 5 only ever touch Docker containers the agent started itself.
+
+| Fix mode | What happens when a container is in trouble |
+|---|---|
+| manual | it is reported |
+| approve (default) | it is reported with a checked fix, waiting for `POST /fix/apply` |
+| auto | the fix is applied, measured and kept or rolled back. One try per problem |
+
+## Whose work is where
+| Part | Owner | File |
 |---|---|---|
-| GET /health | server, database and dataset check | done |
-| GET /telemetry/latest | live psutil readings + stress 0..1 per resource | done |
-| GET /scenarios | stress levels per scenario/severity from the V3 dataset | done |
-| GET /recommendations | best settings from the full study (simulated) | done |
-| POST /optimise → job_id | BO / GA / random for one scenario + severity (simulated) | done |
-| GET /jobs/{id} | progress ("40 of 150") and result | done |
-| GET /optimise/{id}/trials | trial history in trial_log.csv format | done |
-| POST /workloads, GET /workloads, DELETE /workloads/{id} | agent-owned Docker test workloads (cpu, memory, disk, network) | done |
-| GET /workloads/{id}/stress | measured stress of one container | done |
-| POST /fix/apply | safety check → apply → measure → keep or roll back (dry run unless AUTO_APPLY=true) | done |
-| POST /fix/rollback | undo one fix or the last one | done |
-| GET /fix/status, /fixes, /incidents | settings and history | done |
-| POST /incidents | record a problem a person reported, with live readings | done |
-| GET /watch, POST /watch/{start,stop,check} | auto-watch: incident when the staged diagnosis or measured stress (0.30) stays high, with the diagnosis | done |
-| GET /reports, /reports/{name} | the team PDFs | done |
-| POST /diagnose | is something wrong, what is it, which scenario fits: staged, see "How /diagnose decides" | done |
-| GET /models | how and on what the saved models were trained, with their scores | done |
+| Collector, workload generators, preprocessing | team | `app/core/hpe_collector.py`, `hpe_workload_generators.py`, `preprocess.py` |
+| Random Forest, Isolation Forest, COPOD, Windows model | Ujjwal | `app/services/diagnosis.py`, `windows_model.py` |
+| GMM | Avichal | `app/core/gmm_anomaly_detection.py` |
+| K-Means distance | Arshita | `app/services/team_detectors.py` |
+| Cluster size | Eshita | `app/services/team_detectors.py` |
+| HDBSCAN V3.3 | Ashish | `app/services/team_detectors.py` |
+| Root cause: deviation from usual | the team's RCA method | `app/services/root_cause.py` |
+| Optimiser, Member 1: learned actions | Avichal | `data/member1_recommended_actions.csv` (table rebuilt by Samriddhi) |
+| Optimiser, Member 2: BO, GA, random search | Ujjwal | `app/core/member2_config_optimizer.py` |
+| Safety rules, Member 3 | Samriddhi | `app/core/member3_member1_adapter.py`, `member3_member2_adapter.py` |
 
-`simulated: true` = optimiser prediction. `simulated: false` = real reading or measured fix.
+Files in `app/core/` are unchanged copies; a test fails if they differ from the originals. The K-Means, cluster-size and HDBSCAN scripts read a
+CSV and write tables, so they were turned into functions that can score one reading; on the dataset they give exactly the numbers in the
+owners' reports (5.02% / 4.69%, 966 rows, 1,074 rows), which is also tested.
+
+**None of the team's clustering detectors raises an alarm.** Measured on three labelled Windows laptops (`eval/team_detectors.py`):
+
+| Detector | Fault time caught | Quiet time flagged |
+|---|---|---|
+| The agent (laptops its model never saw) | 97% | 8% |
+| HDBSCAN | 48% | 32% |
+| K-Means distance | 3% | 25% |
+| Cluster size | 1% | 0% |
+
+Most of the dataset is load runs, so to them load is normal. They are shown in `/diagnose` for comparison.
+
+**Root cause check** on the same laptops: 10 s or more into a single-resource fault it named a resource 77% of the time, and 98% of those were right.
+In the rest no single reading stood out, mostly low-strength loads.
 
 ## Layout
 ```
-app/main.py       app + routes      app/config.py   knobs, safe ranges, flags
-app/routes/       system, optimise, fix
-app/services/     optimiser (wraps core), telemetry, remediation (Docker)
-app/core/         team scripts, unchanged: member2_config_optimizer.py, hpe_collector.py, preprocess.py,
-                  gmm_anomaly_detection.py
-app/services/     + features (live V3-style features), diagnosis (saved models)
-train_models.py   builds models/*.pkl from the V3 dataset (about 1 minute)
-app/db.py         Supabase or in-memory     app/jobs.py   background jobs
-supabase/migrations/   SQL for jobs, incidents, fixes, rollbacks, optimiser_results (RLS on)
-data/             fault_test/ (Windows laptop recordings), recommended_settings.csv, scenarios.json cache, trials/ (local)
+app/main.py, config.py, errors.py, models.py     the app, settings, error format, request shapes
+app/db.py, jobs.py                               Supabase or memory; background jobs
+app/routes/       system, optimise, fix          the endpoints
+app/services/     features, diagnosis, windows_model, team_detectors, root_cause     reading and judging
+                  optimiser, safety, remediation, containers, watcher, telemetry     fixing and watching
+app/core/         the team's own scripts, unchanged
+workload/         the image for the agent's test workloads
+train_models.py   builds models/ from the dataset
+eval/             fault test, best-version check, detector comparison
+supabase/         database tables
+tests/
 ```
 
 ## Assumptions made here (not from team code)
 These are the only choices made in this backend; each is a setting or a short function, easy to change.
 - **Stress scale for live readings:** the healthy/worst levels `build_scenarios()` takes from the V3 dataset.
-- **Knob → Docker:** `cpu_cap` × VM CPUs → `--cpus`; `mem_cap` × current memory use → `--memory`;
-  `io_cap` → `--blkio-weight` 10..1000; `net_cap` × `NET_BASE_MBIT` (1000) → tc rate limit.
-- **Test workloads:** small Alpine loops standing in for the team's generators.
-- **Auto-watch:** opens an incident when the staged diagnosis alarms or measured stress is above 0.30, 3 checks in a row. No severity is guessed.
+- **What a cap means:** the optimiser's own definition, stress left = stress x cap. Each limit is set at the reading that has that stress; a resource
+  that is not under stress is left alone.
+- **Setting to Docker:** `cpu_cap` `--cpus`; `mem_cap` the program is told to shrink, then `--memory`; `io_cap` cgroup `io.max`;
+  `net_cap` a tc rate limit; `workers` number of worker processes; `priority` `--cpu-shares` (priority of normal work, so the container gets less).
+- **Test workloads:** the team's generators in a container, except network (the team's one only talks to itself) and memory (it cannot give
+  memory back, so any limit would kill it).
+- **Scenario and severity of a container:** the resources above 0.30, and the closest of the dataset's three levels.
+- **Auto-watch:** opens an incident after 3 high checks. No severity is guessed for this machine.
 - **Usual level (Windows):** median of the last 30 minutes.
 - **Staged rules in /diagnose:** 6 of 10 seconds, 20 s of history for naming, memory alarm off on macOS.
 - **Live inputs:** intensity_encoded and the two packet totals are left out (not measurable live).
+- **Root cause:** changes smaller than a fixed step (for example 5 points of CPU, 8 MB/s of disk) do not count as unusual.
 
 ## How /diagnose decides
 ### On Windows
@@ -96,7 +137,7 @@ Each model does the job it did best in the labelled fault test (`eval/fault_test
    CPU that rose once and stayed at 60% or more for 10 s is cpu, so a load that has just started is not called bursty.
 3. **Which fix?** The optimiser scenario for that workload, only when step 1 found a problem.
 
-COPOD, GMM and the Isolation Forest fit on all rows are reported but cannot raise an alarm.
+COPOD, GMM, the Isolation Forest fit on all rows and the three clustering detectors are reported but cannot raise an alarm.
 
 | Checked on | Alarms that were real | Fault time caught | Quiet time flagged | Fault named correctly |
 |---|---|---|---|---|
@@ -112,14 +153,13 @@ Known gap: memory faults on Mac are missed. The Mac result is from one laptop on
 **Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 5 minutes).
 It scores the change on V3 runs and on Windows laptops the models never saw, and fails if anything is worse than `eval/best_score.json`.
 
-## Waiting for the team (main branch)
-- XGBoost (Avichal) and LightGBM (Arshita) classifiers: not on main yet. On the same folds they scored below
-  Random Forest (0.510 and 0.525 vs 0.567), so they go in only if they pass `eval/check_best.py`
-- Open anomaly PRs (Arshita KMeans, Ashish HDBSCAN, Eshita): added the same way once merged
-- Member 3 rule checks → `remediation.safety_check()`
-- Team workload generators → replace the stand-in test containers
-- `workers` and `priority` are not enforced on containers (reported in every fix result)
-- Supabase: tables exist (RLS on); add `SUPABASE_SERVICE_ROLE_KEY` to `.env` to use them (without it, history is kept in memory)
+## Known limits
+- XGBoost (Avichal) and LightGBM (Arshita) classifiers were never uploaded. On the same folds they scored below Random Forest (0.510 and 0.525
+  against 0.567), so nothing is lost.
+- Optimiser and safety predictions are simulated. The before and after of a fix is measured, but only on synthetic test workloads, not on real services.
+- Memory pressure at medium or high strength never reaches 80% predicted recovery, so it always waits for a person.
+- The API has no login. It listens on this machine only; do not put it on a network as it is.
+- The new version has not been run on a real Windows laptop yet; its Windows model was tested on recordings from three.
 
 ## Saved models (models/, not in git)
 `.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using Ujjwal's own settings:

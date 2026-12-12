@@ -15,8 +15,8 @@ On Windows, stages 1 and 2 come from one model trained on real fault tests from 
 laptop with its own usual level (services/windows_model.py); the CPU stress check and the 6-of-10 rule stay the same.
 The models above, trained on the V3 dataset, are used on macOS and Linux and if the Windows model is missing.
 
-COPOD, GMM and the Isolation Forest fit on all rows still run and are reported, but cannot raise an alarm: on the
-Windows test they scored faults as less unusual than a quiet laptop.
+COPOD, GMM, the Isolation Forest fit on all rows, K-Means distance, cluster size and HDBSCAN still run and are reported, but
+cannot raise an alarm: on the labelled fault tests none of them beats the models above (eval/team_detectors.py).
 Severity is not predicted: matching readings to the dataset's severities was right only 38% of the time."""
 import platform
 
@@ -26,11 +26,11 @@ import pandas as pd
 
 from .. import config
 from ..core import member2_config_optimizer as m2
-from . import features, telemetry, windows_model
+from . import features, root_cause, team_detectors, telemetry, windows_model
 
 WORKLOAD_TO_SCENARIO = {wl: sc for sc, wl in m2.SCEN_MAP.items()}
 FILES = {"rf": "random_forest.pkl", "rf_history": "random_forest_history.pkl", "iso_normal": "isolation_forest_normal.pkl", "iso": "isolation_forest.pkl",
-         "copod": "copod.pkl", "gmm": "gmm.pkl", "windows": windows_model.FILE}
+         "copod": "copod.pkl", "gmm": "gmm.pkl", "windows": windows_model.FILE, "team": team_detectors.FILE}
 REQUIRED = ["rf", "rf_history", "iso_normal", "iso", "copod"]
 CPU_MEAN_S = 3                  # samples (1 per second) averaged for the CPU stress check
 CPU_HIGH, CPU_HELD_S = 60.0, 10      # "stayed high": at least 60% for 10 s
@@ -138,8 +138,8 @@ def _name(out, name, cpu, window):
     return out
 
 
-def diagnose(raw, X, machine=None, usual=None):
-    """diagnosis of the newest row"""
+def diagnose(raw, X, machine=None, usual=None, readings=None):
+    """diagnosis of the newest row; readings: everything kept (up to 30 min), to say what is usual in root_cause"""
     if not ready():
         raise RuntimeError("models not trained yet: run train_models.py")
     m, meta = load(), features.meta()
@@ -162,6 +162,8 @@ def diagnose(raw, X, machine=None, usual=None):
         g = meta["gmm"]
         score = float(-m["gmm"].score_samples(x[g["features"]].values)[0])
         others["gmm"] = {"flag": score > g["threshold"], "score": round(score, 4), "threshold": round(g["threshold"], 4)}
+    if m["team"]:
+        others |= team_detectors.report(m["team"], x, meta["sentinel"])
     cv = meta["random_forest"]["cv_groupkfold3"]["live"]
     out = {
         "problem": alarm, "alarm_raised_by": reasons, "alarming_seconds": f"{int(window.alarm_now.sum())} of {len(window)}",
@@ -174,12 +176,18 @@ def diagnose(raw, X, machine=None, usual=None):
                     **others,
                     "note": "only isolation_forest can raise an alarm; the others are shown for comparison"},
         "models": {"classifier": "Random Forest + Random Forest with 20 s history (Ujjwal)", "alarm": "Isolation Forest trained on normal rows (Ujjwal)",
-                   "compared": ["Isolation Forest on all rows (Ujjwal)", "COPOD (Ujjwal)"] + (["GMM (Avichal)"] if m["gmm"] is not None else []),
+                   "compared": ["Isolation Forest on all rows (Ujjwal)", "COPOD (Ujjwal)"] + (["GMM (Avichal)"] if m["gmm"] is not None else [])
+                   + [team_detectors.OWNERS[k] for k in m["team"] or {}],
                    "classifier_cv_accuracy": round(cv["accuracy_mean"], 4),
                    "classifier_cv_macro_f1": round(cv["macro_f1_mean"], 4),
-                   "pending": ["XGBoost (Avichal)", "LightGBM (Arshita)", "KMeans (Arshita)", "HDBSCAN (Ashish)", "Eshita's anomaly model"]},
+                   "not_uploaded": ["XGBoost classifier (Avichal)", "LightGBM classifier (Arshita)"]},
+        "root_cause": root_cause.explain(readings if readings is not None else raw, meta.get("normal_levels", {}).get(machine)) if alarm else None,
         "simulated": False,
     }
+    why = out["root_cause"] and out["root_cause"]["resource"] and out["root_cause"]["text"]
+    kind = out["workload_type"].replace("_intensive", "").replace("_", " ")
+    out["summary"] = "Nothing looks wrong." if not alarm else \
+        ("Something looks wrong, but the models cannot name it" if kind == "unknown" else f"Something looks wrong: {kind} load") + (f" ({why})." if why else ".")
     if win:
         w = meta["windows_model"]
         out["usual_level"] = {c: round(float(usual[c].iloc[-1]), 1) for c in ("cpu_percent", "memory_percent")}
@@ -193,7 +201,9 @@ def diagnose(raw, X, machine=None, usual=None):
 
 def diagnose_live():
     raw, X, usual = features.recent(min_samples=ALARM_N)
-    out = diagnose(raw, X, usual=usual)
+    out = diagnose(raw, X, usual=usual, readings=features.sampler.frame())
+    if out["root_cause"]:
+        out["root_cause"]["busiest_programs"] = telemetry.top_processes()
     last = raw.iloc[-1].to_dict()
     out["reading"] = {k: last.get(k) for k in ["timestamp", "cpu_percent", "memory_percent", "disk_read_mbps",
                                                "disk_write_mbps", "network_rx_mbps", "network_tx_mbps", "load_1m"]}

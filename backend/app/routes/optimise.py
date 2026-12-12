@@ -1,30 +1,35 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from .. import jobs
 from ..db import store
-from ..models import OptimiseRequest
-from ..services import optimiser
+from ..models import OptimiseRequest, Scenario, Severity
+from ..services import optimiser, safety
 
 router = APIRouter(tags=["optimisation"])
 
 
 @router.get("/recommendations")
-def recommendations(scenario: str | None = None, severity: str | None = None):
-    """instant best settings from the full study (simulated)"""
-    rows = optimiser.recommendations(scenario, severity)
-    if not rows:
-        raise HTTPException(404, "no recommendation for that scenario/severity")
-    return {"recommendations": rows, "simulated": True}
+def recommendations(scenario: Scenario | None = None, severity: Severity | None = None):
+    """Member 2's best settings from the full study, all 18 cases or filtered (simulated)"""
+    return {"recommendations": optimiser.recommendations(scenario, severity), "simulated": True}
+
+
+@router.get("/recommendations/checked")
+def checked(scenario: Scenario, severity: Severity):
+    """Member 1's and Member 2's settings for one case after Member 3's safety rules; `settings` is the one to use (simulated)"""
+    return safety.review(scenario, severity)
 
 
 @router.get("/scenarios")
 def scenarios():
+    """stress levels of each scenario and severity, taken from the dataset"""
     scen, meta = optimiser.load_scenarios()
     return {"scenarios": scen.to_dict("records"), "dataset": meta, "simulated": True}
 
 
 @router.post("/optimise", status_code=202)
 def optimise(req: OptimiseRequest):
+    """start a search for one scenario and severity; poll GET /jobs/{job_id} (simulated)"""
     params = req.model_dump()
 
     def work(p, progress):
@@ -37,13 +42,20 @@ def optimise(req: OptimiseRequest):
         res.pop("trials")                         # kept in data/trials/<job>.csv, served by /optimise/{id}/trials
         return res
 
-    optimiser.scenario(req.scenario, req.severity)   # fail fast on bad input / missing dataset
+    optimiser.scenario(req.scenario, req.severity)   # fail fast on a missing dataset
     job = jobs.submit("optimise", params, work, simulated=True)
-    return {"job_id": job["id"], "status": job["status"], "simulated": True}
+    return {"job_id": job["id"], "status": job["status"], "poll": f"/jobs/{job['id']}", "simulated": True}
+
+
+@router.get("/jobs")
+def job_list(limit: int = Query(20, ge=1, le=200)):
+    """newest first"""
+    return {"jobs": [jobs.view(j) for j in store.list("jobs", limit=limit)]}
 
 
 @router.get("/jobs/{job_id}")
 def job(job_id: str):
+    """status: queued, running, done or failed; `progress` while it runs, `result` when done, `error` when failed"""
     j = jobs.get(job_id)
     if j is None:
         raise HTTPException(404, "no such job")
@@ -52,6 +64,7 @@ def job(job_id: str):
 
 @router.get("/optimise/{job_id}/trials")
 def trials(job_id: str):
+    """every trial of a finished search, for charts (simulated)"""
     rows = optimiser.read_trials(job_id)
     if rows is None:
         raise HTTPException(404, "no trials for that job (not finished, or not an optimiser job)")

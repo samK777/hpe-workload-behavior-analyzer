@@ -58,6 +58,23 @@ def _predicted(x, sc):
             "worst_stress_after": float(o["worst_after"][0])}
 
 
+def predict(settings, stress, sigma=0.06):
+    """the simulator's outcome of these settings for any stress, not only the dataset's cases (simulated)"""
+    x = np.array([[float(settings[k]) for k in config.KNOBS]])
+    return _predicted(x, (np.array([stress[r] for r in ("cpu", "memory", "disk", "network")], dtype=float), sigma))
+
+
+def search(stress, sigma=0.06, budget=40, seeds=(0, 1, 2)):
+    """Bayesian optimisation for a measured stress: best settings over a few short searches, and their prediction (simulated)"""
+    sc = (np.array([stress[r] for r in ("cpu", "memory", "disk", "network")], dtype=float), sigma)
+    found = []
+    for seed in seeds:
+        X, y, _ = m2.run_search("bo", sc, m2.WEIGHTS, budget, seed, [])
+        s = _settings(X[int(np.argmin(y))])
+        found.append((s, predict(s, stress, sigma)))
+    return min(found, key=lambda f: f[1]["score"])
+
+
 class _TrialLog(list):
     """run_search appends one row per trial; this reports progress as it happens (no change to the search)."""
 

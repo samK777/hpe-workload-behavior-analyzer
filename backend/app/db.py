@@ -17,6 +17,14 @@ def new_id():
     return str(uuid.uuid4())
 
 
+def is_id(s):
+    try:
+        uuid.UUID(str(s))
+        return True
+    except ValueError:
+        return False
+
+
 class MemoryStore:
     name = "memory"
 
@@ -64,6 +72,8 @@ class SupabaseStore:
         return data[0] if data else None
 
     def get(self, table, id_):
+        if not is_id(id_):                        # Postgres answers a malformed id with an error, not with "nothing found"
+            return None
         data = self.c.table(table).select("*").eq("id", id_).limit(1).execute().data
         return data[0] if data else None
 

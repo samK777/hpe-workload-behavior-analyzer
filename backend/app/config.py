@@ -23,7 +23,8 @@ V3_CSV = Path(_env("V3_CSV", str(_REPO_V3 if _REPO_V3.exists() else HPE_DATA / "
 DATA_DIR = BACKEND_DIR / "data"
 RECOMMENDED_CSV = DATA_DIR / "recommended_settings.csv"
 SCENARIO_CACHE = DATA_DIR / "scenarios.json"     # built once from the V3 CSV
-REPORTS_DIR = Path(_env("REPORTS_DIR", str(HPE_DATA)))
+REPORT_DIRS = [Path(p) for p in _env("REPORTS_DIR", "").split(os.pathsep) if p] or [
+    BACKEND_DIR.parent / d for d in ("docs", "src", "results", "team-submissions")] + [HPE_DATA]     # the team's PDFs
 
 # the six knobs and their safe ranges (shared by the optimiser and remediation; same as Member 3)
 KNOBS = ["cpu_cap", "mem_cap", "io_cap", "net_cap", "workers", "priority"]
@@ -41,8 +42,8 @@ MAX_BUDGET = 300
 
 # fixes: nothing real is changed unless AUTO_APPLY is true
 AUTO_APPLY = _flag("AUTO_APPLY")
-FIX_MODE = _env("FIX_MODE", "approve")      # manual | approve | auto
-NET_BASE_MBIT = float(_env("NET_BASE_MBIT", "1000"))   # net_cap 1.0 = this bandwidth
+FIX_MODES = ["manual", "approve", "auto"]
+FIX_MODE = _env("FIX_MODE", "approve") if _env("FIX_MODE", "approve") in FIX_MODES else "approve"    # PUT /fix/mode changes it until a restart
 AGENT_LABEL = "hpe.agent"                   # the agent only touches containers carrying this label
 
 # database (Supabase). Without keys the backend keeps everything in memory.
@@ -54,4 +55,6 @@ WATCH = _flag("WATCH", "true")
 WATCH_EVERY = float(_env("WATCH_EVERY_S", "5"))
 WATCH_CONFIRM = int(_env("WATCH_CONFIRM", "3"))
 
-CORS_ORIGINS = [o.strip() for o in _env("CORS_ORIGINS", "http://localhost:8501").split(",") if o.strip()]
+# a frontend on this machine works on any port without setup; add other addresses in CORS_ORIGINS, separated by commas
+CORS_ORIGINS = [o.strip().rstrip("/") for o in _env("CORS_ORIGINS", "").split(",") if o.strip()]
+CORS_LOCAL = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
