@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { call, connection } from './client';
 import type {
   AskStatus,
@@ -71,6 +71,17 @@ export const useTrials = (jobId: string | null) =>
     queryFn: get<{ trials: Trial[] }>(`/optimise/${jobId}/trials`),
     enabled: !!jobId,
     retry: 0,
+  });
+
+/** The trials of several finished searches, in the same order as jobIds. A finished search never changes, so each is fetched once. */
+export const useTrialsOf = (jobIds: string[]) =>
+  useQueries({
+    queries: jobIds.map((id) => ({
+      queryKey: ['trials', id],
+      queryFn: get<{ trials: Trial[] }>(`/optimise/${id}/trials`),
+      staleTime: Infinity,
+      retry: 0,
+    })),
   });
 
 /** Polls GET /jobs/{id} every second until it is done or failed. */

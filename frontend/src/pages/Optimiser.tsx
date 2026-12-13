@@ -1,11 +1,19 @@
 import { useMemo, useState } from 'react';
-import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
-import { useJob, useJobs, useOptimise, useOptions, useRecommendations, useTrials } from '../api/hooks';
-import type { OptimiseResult, Settings } from '../api/types';
+import { CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
+import { useJob, useJobs, useOptimise, useOptions, useRecommendations, useTrials, useTrialsOf } from '../api/hooks';
+import type { Job, OptimiseResult, Settings } from '../api/types';
 import { Badge, Callout, Card, Empty, ErrorNote, PageHead, Provenance, Skeleton } from '../components/ui';
 import { ago, label, num, pct } from '../lib/format';
 
 const KNOBS: (keyof Settings)[] = ['cpu_cap', 'mem_cap', 'io_cap', 'net_cap', 'workers', 'priority'];
+const METHODS = [
+  { value: 'bo', name: 'Bayesian optimisation' },
+  { value: 'ga', name: 'Genetic algorithm' },
+  { value: 'random', name: 'Random search' },
+];
+/** one fixed colour per method, so BO and GA keep their colours on every case */
+const METHOD_COLOR: Record<string, string> = { bo: 'var(--chart-1)', ga: 'var(--chart-3)', random: 'var(--chart-4)' };
+const colorOf = (method: string) => METHOD_COLOR[method] ?? 'var(--chart-2)';
 
 export default function Optimiser() {
   const options = useOptions();
@@ -15,6 +23,7 @@ export default function Optimiser() {
   const [picked, setJobId] = useState<string | null>(null);
   const optJobs = (jobs.data?.jobs ?? []).filter((j) => j.kind === 'optimise');
   const jobId = picked ?? optJobs[0]?.id ?? null;
+  const selected = optJobs.find((j) => j.id === jobId);
 
   const o = options.data;
   return (
@@ -119,6 +128,15 @@ export default function Optimiser() {
       </div>
 
       {jobId && <SearchResult id={jobId} />}
+      {selected && (
+        <MethodComparison
+          jobs={optJobs}
+          scenario={String(selected.params.scenario)}
+          severity={String(selected.params.severity)}
+          budget={Number(selected.params.budget)}
+          methods={o?.methods ?? METHODS}
+        />
+      )}
       <Recommendations />
     </>
   );
@@ -243,6 +261,173 @@ function SearchResult({ id }: { id: string }) {
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * BO vs GA (and random search) on one case: the best score so far after each trial, one line per method.
+ * Uses the newest finished search of each method for the selected search's scenario and severity.
+ */
+function MethodComparison({
+  jobs,
+  scenario,
+  severity,
+  budget,
+  methods,
+}: {
+  jobs: Job[];
+  scenario: string;
+  severity: string;
+  budget: number;
+  methods: { value: string; name: string }[];
+}) {
+  const run = useOptimise();
+  const forCase = jobs.filter((j) => j.params.scenario === scenario && j.params.severity === severity);
+  // jobs come newest first, so find() gives the newest search of each method
+  const rows = methods.map((m) => ({
+    ...m,
+    job: (forCase.find((j) => j.params.method === m.value && j.status === 'done') as Job<OptimiseResult> | undefined) ?? null,
+    busy: forCase.some((j) => j.params.method === m.value && (j.status === 'queued' || j.status === 'running')),
+  }));
+  const shown = rows.filter((m) => m.job);
+  const missing = rows.filter((m) => !m.job && !m.busy);
+  const trials = useTrialsOf(shown.map((m) => m.job!.id));
+
+  const lines = shown.map((m, i) => {
+    const list = trials[i]?.data?.trials ?? [];
+    let best = Infinity;
+    let bestAt = 0;
+    const curve = list.map((t) => {
+      if (t.score < best) [best, bestAt] = [t.score, t.trial];
+      return { trial: t.trial, best };
+    });
+    return { ...m, curve, best: list.length ? best : null, bestAt, error: trials[i]?.error, loading: trials[i]?.isLoading };
+  });
+  const chart: Record<string, number>[] = [];
+  for (const l of lines) for (const p of l.curve) (chart[p.trial - 1] ??= { trial: p.trial })[l.value] = p.best;
+  const scored = lines.filter((l) => l.best !== null);
+  const winner = scored.length > 1 ? scored.reduce((a, b) => (b.best! < a.best! ? b : a)).value : null;
+  const budgets = new Set(shown.map((m) => m.job!.result?.budget ?? Number(m.job!.params.budget)));
+
+  const runMissing = () =>
+    Promise.all(missing.map((m) => run.mutateAsync({ scenario, severity, method: m.value, budget }))).catch(() => {
+      /* shown by ErrorNote below */
+    });
+
+  return (
+    <Card
+      title="Compare methods"
+      sub={`${label(scenario)} · ${severity}: the best score each method had found after every trial, lower is better`}
+      right={<Provenance kind="simulated" />}
+      className="mt"
+      foot="A trial score is one draw of the simulator, so it can sit below the averaged prediction shown under Best settings."
+    >
+      {shown.length === 0 ? (
+        <Empty>No finished search for this case yet.</Empty>
+      ) : (
+        <>
+          <div style={{ height: 260 }} role="img" aria-label="Best score so far per trial for each optimisation method, lower is better">
+            <ResponsiveContainer>
+              <LineChart data={chart} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="trial" tickLine={false} axisLine={false} />
+                <YAxis tickLine={false} axisLine={false} width={44} />
+                <Tooltip
+                  content={({ active, payload, label: trial }) =>
+                    active && payload?.length ? (
+                      <div className="chart-tip">
+                        Trial {trial}
+                        {payload.map((p) => (
+                          <div key={String(p.dataKey)}>
+                            {p.name}: <strong className="mono">{num(p.value as number, 3)}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null
+                  }
+                />
+                {lines.map((l) => (
+                  <Line
+                    key={l.value}
+                    dataKey={l.value}
+                    name={l.name}
+                    stroke={colorOf(l.value)}
+                    strokeWidth={2}
+                    dot={false}
+                    type="stepAfter"
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="legend">
+            {lines.map((l) => (
+              <span key={l.value}>
+                <i style={{ background: colorOf(l.value) }} />
+                {l.name}
+              </span>
+            ))}
+          </div>
+          {budgets.size > 1 && (
+            <Callout tone="warn">These searches had different budgets, so the method with more trials had more chances. Run them with the same budget for a fair comparison.</Callout>
+          )}
+        </>
+      )}
+
+      {shown.length > 0 && (
+        <div className="table-wrap mt">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th className="num">Trials</th>
+                <th className="num">Best trial score</th>
+                <th className="num">Found at trial</th>
+                <th className="num">Predicted success</th>
+                <th>Searched</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.value}>
+                  <td>
+                    <span className="row">
+                      <i style={{ width: 10, height: 10, borderRadius: 2, background: colorOf(l.value), display: 'inline-block' }} />
+                      {l.name}
+                      {l.value === winner && <Badge tone="ok">lowest</Badge>}
+                    </span>
+                  </td>
+                  <td className="num">{l.job!.result?.budget ?? String(l.job!.params.budget)}</td>
+                  <td className="num">{l.loading ? '…' : l.error ? <span className="muted small">trials not available</span> : num(l.best, 3)}</td>
+                  <td className="num">{l.best !== null ? l.bestAt : ''}</td>
+                  <td className="num">{pct(l.job!.result?.predicted.success, 1)}</td>
+                  <td className="small">{ago(l.job!.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(missing.length > 0 || rows.some((m) => m.busy)) && (
+        <div className="row mt">
+          {missing.length > 0 && (
+            <button className="btn" type="button" onClick={runMissing} disabled={run.isPending}>
+              {run.isPending ? 'Starting…' : `Run ${missing.map((m) => m.name).join(' and ')} with ${budget} trials`}
+            </button>
+          )}
+          {rows
+            .filter((m) => m.busy)
+            .map((m) => (
+              <Badge key={m.value} tone="info">
+                {m.name} running…
+              </Badge>
+            ))}
+          <ErrorNote error={run.error} />
+        </div>
+      )}
+    </Card>
   );
 }
 
