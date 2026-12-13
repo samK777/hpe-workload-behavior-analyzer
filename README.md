@@ -71,7 +71,12 @@ curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analy
 ```powershell
 irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex
 ```
-The first start takes a few minutes. After that, double-click `start.command` (Mac) or `start.bat` (Windows) in the `hpe-workload-behavior-analyzer` folder. If you already have the project and Python, `python3 start.py` does the same.
+The first start takes a few minutes.
+
+- **Next time:** double-click `start.command` (Mac) or `start.bat` (Windows) in the `hpe-workload-behavior-analyzer` folder. If the system blocks it: on a Mac, right-click it and choose *Open*; on Windows, *More info*, then *Run anyway*.
+- **Stop:** press Ctrl+C in its window.
+- **Update:** paste the same line again.
+- **Already have the project?** Run `python3 start.py` in its folder (`py start.py` on Windows).
 
 [Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model. If something goes wrong, the console says what happened in plain words, tries again by itself where that is safe, and otherwise shows a **Try again** button.
 
