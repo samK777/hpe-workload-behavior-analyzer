@@ -24,10 +24,10 @@ ADD_WSL = """
 Write-Host 'Adding the part of Windows that Docker needs (WSL). This window closes by itself.'
 dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
 $restart = $LASTEXITCODE -eq 3010
-$null | wsl.exe --install --no-distribution --web-download
-if ($LASTEXITCODE) { $null | wsl.exe --install --no-distribution }
-$null | wsl.exe --update --web-download
-if ($LASTEXITCODE) { $null | wsl.exe --update }
+wsl.exe --install --no-distribution --web-download
+if ($LASTEXITCODE) { wsl.exe --install --no-distribution }
+wsl.exe --update --web-download
+if ($LASTEXITCODE) { wsl.exe --update }
 if ($restart) { exit 3010 }
 exit 0
 """
