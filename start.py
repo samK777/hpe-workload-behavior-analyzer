@@ -131,17 +131,61 @@ def quiet(*cmd, seconds=15):
         return False
 
 
+DOCKER_PAGE = "https://www.docker.com/products/docker-desktop"
+
+
+def windows_docker():
+    """Docker Desktop on Windows, for everybody or for one user. A program that was just installed is not on the PATH of this window yet"""
+    for folder in (Path(os.getenv("ProgramFiles", "C:/Program Files")) / "Docker/Docker", Path(os.getenv("LocalAppData", "")) / "Programs/DockerDesktop"):
+        if (folder / "Docker Desktop.exe").exists():
+            if not shutil.which("docker"):
+                os.environ["PATH"] += os.pathsep + str(folder / "resources/bin")
+            return folder / "Docker Desktop.exe"
+
+
+def offer_docker():
+    """asks once, and only when somebody can answer"""
+    later = f"Everything works except the tests and fixes. To add them later: {DOCKER_PAGE}"
+    if not sys.stdin.isatty():
+        return say(f"Docker is not installed. {later}")
+
+    asked = []
+
+    def ask():
+        asked.append(True)
+        say("Docker Desktop is not installed. The tests and fixes need it; everything else works without it.\n"
+            "  It is free for students, personal use and small companies, and large (several GB on disk).")
+        try:
+            answer = input("  Install it now? Your system may ask for your password. [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            return say(later)
+        cmd = (["winget", "install", "--exact", "--id", "Docker.DockerDesktop", "--source", "winget"] if WINDOWS and shutil.which("winget")
+               else ["brew", "install", "--cask", "docker-desktop"] if MAC and shutil.which("brew") else None)
+        if cmd and subprocess.run(cmd).returncode == 0:
+            return say("Docker Desktop is installed. Accept its terms in its own window. If it asks to restart the computer, do that and start this again")
+        say("Its official page is opening. Install it from there, then start this again")
+        webbrowser.open(DOCKER_PAGE)
+    once("docker", "asked", True, ask)
+    if not asked:
+        say(f"Docker is not installed. {later}")
+
+
 def docker():
-    if not shutil.which("docker"):
-        return say("Docker is not installed. Everything works except the tests and fixes. To add them: https://www.docker.com/products/docker-desktop")
+    desktop = windows_docker() if WINDOWS else None
+    if not shutil.which("docker") and not (MAC and Path("/Applications/Docker.app").exists()):
+        offer_docker()
+        desktop = windows_docker() if WINDOWS else None
+        if not desktop and not shutil.which("docker"):
+            return
     if quiet("docker", "info"):
         return
-    desktop = Path(os.getenv("ProgramFiles", "C:/Program Files")) / "Docker/Docker/Docker Desktop.exe"
     if MAC and Path("/Applications/Docker.app").exists():
         subprocess.run(["open", "-a", "Docker"])
     elif MAC and shutil.which("colima"):
         subprocess.Popen(["colima", "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif WINDOWS and desktop.exists():
+    elif desktop:
         subprocess.Popen([str(desktop)])
     else:
         return say("Docker is installed but not running. Start it to use the tests and fixes. Everything else works.")
@@ -248,6 +292,8 @@ def main():
             if not opened:
                 opened = webbrowser.open(f"http://localhost:{port}") or True
             service.wait()
+            if ours(port):                                        # started twice at nearly the same time: the other one runs
+                return say(f"It is already running in another window: http://localhost:{port}")
             n = n + 1 if time.time() - began < 600 else 1          # it ran well for a while: count from the start
             if n <= RESTARTS:
                 say(f"The service stopped by itself. Starting it again ({n} of {RESTARTS}). The page connects again without help")

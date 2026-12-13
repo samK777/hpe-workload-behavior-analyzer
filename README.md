@@ -53,7 +53,7 @@ There are two ways. Both open the same console, and neither needs keys.
 |---|---|---|
 | You need | a free GitHub account | [Python](https://www.python.org/downloads/release/python-31210/) 3.10 to 3.13 |
 | It watches | a machine GitHub lends you | your own computer |
-| Tests and fixes | ready to use | need [Docker](https://www.docker.com/products/docker-desktop) open before you start |
+| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop); the first start offers to install it |
 
 ### 1. In the browser
 Press the button, then **Create codespace**. The first time takes a few minutes, because GitHub prepares a new machine. The console then opens by itself. Open the same codespace again next time, and it starts much faster.
@@ -71,6 +71,8 @@ curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analy
 ```powershell
 irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex
 ```
+Or without typing: open [`start.bat`](start.bat), press *Download raw file* and double-click the downloaded file.
+
 The first start takes a few minutes.
 
 - **Next time:** double-click `start.command` (Mac) or `start.bat` (Windows) in the `hpe-workload-behavior-analyzer` folder. If the system blocks it: on a Mac, right-click it and choose *Open*; on Windows, *More info*, then *Run anyway*.
