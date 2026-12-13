@@ -61,23 +61,25 @@ Press the button, then **Create codespace**. The first time takes a few minutes,
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/samK777/hpe-workload-behavior-analyzer)
 
 ### 2. On your own computer
-Paste one line. It downloads the project into your home folder, sets everything up and opens the console. If Python is missing, it opens the official download page.
+**Windows**, nothing to type:
 
-**Mac or Linux**, in Terminal:
+1. **[Download the project (ZIP)](https://github.com/samK777/hpe-workload-behavior-analyzer/archive/refs/heads/main.zip)**
+2. Right-click the downloaded file and choose *Extract All*.
+3. Open the extracted folder and double-click **`start.bat`**. If Windows blocks it, choose *More info*, then *Run anyway*.
+
+If Python is missing, it offers to install it. Then it sets everything up and opens the console.
+
+**Mac or Linux**: paste this line in Terminal. It downloads the project into your home folder, sets everything up and opens the console.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.sh | bash
 ```
-**Windows**, in PowerShell:
-```powershell
-irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex
-```
-Or without typing: open [`start.bat`](start.bat), press *Download raw file* and double-click the downloaded file.
 
 The first start takes a few minutes.
 
-- **Next time:** double-click `start.command` (Mac) or `start.bat` (Windows) in the `hpe-workload-behavior-analyzer` folder. If the system blocks it: on a Mac, right-click it and choose *Open*; on Windows, *More info*, then *Run anyway*.
+- **Next time:** double-click `start.bat` (Windows) or `start.command` (Mac) in the project folder. If a Mac blocks it, right-click it and choose *Open*.
 - **Stop:** press Ctrl+C in its window.
-- **Update:** paste the same line again.
+- **Update:** download the ZIP again on Windows, or paste the same line again on a Mac or Linux.
+- **Prefer one line on Windows?** In PowerShell: `irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex`
 - **Already have the project?** Run `python3 start.py` in its folder (`py start.py` on Windows).
 
 [Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model. If something goes wrong, the console says what happened in plain words, tries again by itself where that is safe, and otherwise shows a **Try again** button.
