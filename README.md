@@ -60,6 +60,14 @@ python3 -m venv .venv
 ```
 Training is needed only once. Open http://localhost:8000/docs to try every endpoint. No keys or accounts are needed. Trying fixes also needs Docker, and they are practice runs until you set `AUTO_APPLY=true`. Windows commands and settings are in [`backend/README.md`](backend/README.md).
 
+**The console** (needs Node.js 20 or newer), in a second terminal:
+```bash
+cd hpe-workload-behavior-analyzer/frontend
+npm install
+npm run dev
+```
+Open http://localhost:5173. Without the service running it shows recorded demo data. Details are in [`frontend/README.md`](frontend/README.md).
+
 **One person's method**, from the repository root:
 ```bash
 python3 -m venv .venv
@@ -81,8 +89,9 @@ Folders follow the stages above, and each file is stored once.
 | 6. Optimization and safety | [`src/optimization/`](src/optimization/) | [`docs/optimization/`](docs/optimization/) | [`results/optimization/`](results/optimization/) |
 | 7. Monitoring | [`src/monitoring/`](src/monitoring/) | [`docs/monitoring/`](docs/monitoring/) | Grafana dashboards |
 | The service | [`backend/`](backend/) | [`backend/README.md`](backend/README.md) | |
+| The console | [`frontend/`](frontend/) | [`frontend/README.md`](frontend/README.md) | |
 
-Building a frontend? Start with [`backend/API.md`](backend/API.md). Adding your work? See [`CONTRIBUTING.md`](CONTRIBUTING.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
+The console talks to the service through [`backend/API.md`](backend/API.md). Adding your work? See [`CONTRIBUTING.md`](CONTRIBUTING.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
 
 ## Team
 Everyone collected data, and the preprocessing is joint work. From there each person added their own part.
