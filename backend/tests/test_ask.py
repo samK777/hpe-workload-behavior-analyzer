@@ -163,7 +163,8 @@ def test_live_answer_shows_each_step_then_the_same_answer():
     r = client.post("/ask/live", json={"text": "mera laptop slow kyun hai"})
     lines = [json.loads(x) for x in r.text.splitlines()]
     steps, last = [x["step"] for x in lines[:-1]], lines[-1]["answer"]
-    assert [s["n"] for s in steps] == [0, 0, 1, 1, 2, 2, 3, 3]                       # each one when it starts and when it is done
+    n = [s["n"] for s in steps]
+    assert n[::2] == n[1::2] == list(range(len(n) // 2)) and len(n) >= 6             # each one when it starts and when it is done
     assert steps[0]["result"] is None and steps[1]["result"] and steps[0]["text"] == texts.T["s_understand"][2]
     assert last["steps"] == steps[1::2] and last["understood"]["intent"] == "problem"
 
@@ -272,3 +273,29 @@ def test_docker_is_never_installed_without_a_yes(monkeypatch):
     monkeypatch.setattr(docker_setup, "set_up", lambda: pytest.fail("installed without a yes"))
     for body in ({}, {"install": False}, {"install": True, "command": "x"}):
         assert client.post("/docker/start", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("text,says", [
+    ("what do you mean by 0", "0 is the best stress score"), ("why is it 0.00", "0 is the best stress score"), ("what is 0.45", "0.45 is a stress score: high"),
+    ("0 ka matlab kya hai", "0 sabse achha"), ("0 का मतलब क्या है", "0 सबसे अच्छा"), ("what do you mean by it worked", "A fix puts limits")])
+def test_numbers_and_words_on_the_screen_are_explained(text, says):
+    a = ask(text)
+    assert says in a["answer"] and a["understood"]["intent"] == "explain"
+
+
+def test_the_number_of_the_last_fix_is_explained_with_it():
+    store.insert("fixes", {"container": "e" * 12, "status": "kept", "recovered": True, "stress_before": 1.0, "stress_after": 0.0, "simulated": False})
+    assert "went from 1.00 to 0.00" in ask("what do you mean by 0")["answer"]
+
+
+@pytest.mark.parametrize("text", ["memory is at 50%", "my disk writes 0 MB", "start 1 cpu test", "0% cpu, why"])
+def test_other_numbers_are_not_taken_for_a_score(text):
+    assert "stress score" not in ask(text)["answer"]
+
+
+def test_a_simple_question_reads_nothing_from_the_computer(monkeypatch):
+    for name in ("snapshot", "top_processes"):
+        monkeypatch.setattr(assistant.telemetry, name, lambda *a, **k: pytest.fail("not needed for this answer"))
+    monkeypatch.setattr(assistant.diagnosis, "diagnose_live", lambda *a, **k: pytest.fail("not needed for this answer"))
+    for text in ("what is swap", "what do you mean by 0", "hello"):
+        assert len(ask(text)["steps"]) == 1

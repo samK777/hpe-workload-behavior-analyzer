@@ -10,6 +10,7 @@ import logging
 import os
 import re
 from contextlib import contextmanager
+from functools import cached_property
 
 from .. import config
 from ..db import store
@@ -33,6 +34,10 @@ def fact(label, value):
     return {"label": label, "value": value}
 
 
+def level_of(stress):
+    return "calm" if stress < 0.15 else "busy" if stress < config.THETA else "high" if stress < 0.7 else "very_high"
+
+
 class Steps:
     """What is being done right now, for the progress lines. Each step is reported when it starts and again when its result is known"""
 
@@ -49,37 +54,60 @@ class Steps:
 
 
 class Moment:
-    """the machine as it was when the question arrived. Read before the translator runs, because the translator itself is a heavy program"""
+    """the machine as it was when the question arrived. Each part is read when an answer first needs it, so "what is swap?" reads nothing"""
 
     def __init__(self, step, say):
-        self.step = step
-        with step(say("s_read")) as s:
-            self.snap = telemetry.snapshot()
-            self.stress = telemetry.stress(self.snap)
-            s["result"] = ", ".join(f"{say(p)} {self.now(p)}" for p in PARTS)
-        with step(say("s_programs")) as s:
-            self.programs = {}                          # app -> [CPU %, memory %]; one app often runs as many processes
+        self.step, self.say = step, say
+
+    def read(self):
+        """everything now: the translator is a heavy program and would change the readings"""
+        return self.stress, self.programs, self.diagnosis
+
+    @cached_property
+    def snap(self):
+        with self.step(self.say("s_read")) as s:
+            snap = self.snap = telemetry.snapshot()
+            s["result"] = ", ".join(f"{self.say(p)} {self.now(p)}" for p in PARTS)
+        return snap
+
+    @cached_property
+    def stress(self):
+        return telemetry.stress(self.snap)
+
+    @cached_property
+    def programs(self):
+        with self.step(self.say("s_programs")) as s:
+            found = self.programs = {}                  # app -> [CPU %, memory %]; one app often runs as many processes
             for p in telemetry.top_processes(10_000):
                 name = OURS if p["pid"] in (os.getpid(), os.getppid()) else re.sub(r"( Helper.*|\.exe)$", "", p["name"] or "?")
-                use = self.programs.setdefault(name, [0.0, 0.0])
+                use = found.setdefault(name, [0.0, 0.0])
                 use[0] += p["cpu_percent"] or 0
                 use[1] += p["memory_percent"] or 0
-            if self.programs:
-                s["result"] = say("d_programs", n=len(self.programs), cpu=_name(self.busiest()[0][0], say), memory=_name(self.busiest("memory")[0][0], say))
-        self.diagnosis = self.error = None
-        with step(say("s_compare")) as s:
+            if found:
+                s["result"] = self.say("d_programs", n=len(found), cpu=_name(self.busiest()[0][0], self.say), memory=_name(self.busiest("memory")[0][0], self.say))
+        return found
+
+    diagnosis = property(lambda self: self._compared[0])
+    error = property(lambda self: self._compared[1])
+
+    @cached_property
+    def _compared(self):
+        with self.step(self.say("s_compare")) as s:
             try:
                 if not diagnosis.ready():
                     raise ApiError(503, "models_missing", "The models are not trained yet. Run train_models.py first.")
                 if not features.sampler.running:
                     features.sampler.start()
-                d = self.diagnosis = diagnosis.diagnose_live()
-                s["result"] = say("d_compare", s=d["alarming_seconds"], found=say("yes" if d["problem"] else "no"))
+                d = diagnosis.diagnose_live()
+                s["result"] = self.say("d_compare", s=d["alarming_seconds"], found=self.say("yes" if d["problem"] else "no"))
+                return d, None
             except (features.Collecting, ApiError) as e:
-                self.error, s["result"] = e, say("d_not_yet")
+                error = e
             except Exception as e:                      # only the question "what is wrong?" needs this: the others are still answered
                 log.error("the diagnosis failed", exc_info=e)
-                self.error, s["result"] = e, say("d_not_yet")
+                error = e
+            s["result"] = self.say("d_not_yet")
+        return None, error
 
     def now(self, part):
         t = self.snap
@@ -87,8 +115,7 @@ class Moment:
                 "disk": f"{t['disk_read_mbps'] + t['disk_write_mbps']:.1f} MB/s", "network": f"{t['network_mbps']:.2f} MB/s"}[part]
 
     def level(self, part):
-        v = self.stress[part]
-        return "calm" if v < 0.15 else "busy" if v < config.THETA else "high" if v < 0.7 else "very_high"
+        return level_of(self.stress[part])
 
     def busiest(self, part=None, n=1):
         k = 1 if part == "memory" else 0
@@ -260,6 +287,21 @@ def history(u, text, at, say):
     return f"{say('history', problems=n(problems), fixes=n(fixes), worked=sum(1 for f in fixes if f.get('recovered')))} {say('see_pages')}", [], []
 
 
+# a stress score on its own: 0, 0.00, 0.3, 1.0, not "10%" or "0 MB"
+SCORE = re.compile(r"(?<![\w.,])(0(?:\.\d+)?|1\.0+|zero|शून्य)(?![\w%]|[.,]\d|\s*(?:%|percent|[mg]b|seconds?))", re.I)
+
+
+def score(text, say):
+    """what a number means that the person saw on the screen, with the last fix when it is the number that fix reached"""
+    seen = SCORE.search(text)[1].lower()
+    value = 0.0 if seen in ("zero", "शून्य") else float(seen)
+    out = [say("score_zero") if value < 0.005 else say("score", n=seen, level=say(level_of(value)))]
+    last = next((f for f in store.list("fixes", limit=1) if f.get("stress_after") is not None and f.get("recovered")), None)
+    if last and abs(last["stress_after"] - value) < 0.01:
+        out.append(say("score_fix", before=f"{last['stress_before']:.2f}", after=f"{last['stress_after']:.2f}"))
+    return " ".join(out), [], []
+
+
 def explain(u, text, at, say):
     words = set(language.clean(text).split())
     found = next((meaning for listed, meaning in texts.TERMS if words & set(listed.split())), None)
@@ -290,6 +332,7 @@ def answer(text, report=None):
     at = Moment(step, say)
     english, by, foreign = text, "our language model", spoken is None
     if (foreign or not u["clear"]) and translator.model():
+        at.read()
         with step(say("s_qwen")) as s:
             second = translator.read(text)
             s["result"] = f"{second['language']}: {second['english']}" if second else say("d_no_qwen")
@@ -303,7 +346,10 @@ def answer(text, report=None):
     if foreign and english == text:                    # nobody could read it
         u["sure"] = False
     say = texts.speaker(spoken)
-    if u["sure"]:
+    if SCORE.search(english) and (not u["sure"] or u["intent"] in ("explain", "other") or (u["intent"] in ("problem", "readings", "history") and not u["resource"])):
+        u |= {"intent": "explain", "sure": True}
+        said, facts, buttons = score(english, say)
+    elif u["sure"]:
         said, facts, buttons = DO[u["intent"]](u, english, at, say)
         if config.LENT and u["intent"] in ("problem", "readings", "programs"):
             said += " " + say("lent_computer")
