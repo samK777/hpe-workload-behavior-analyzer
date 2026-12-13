@@ -152,7 +152,7 @@ def translator():
         return None
     exe = shutil.which("ollama")
     if not exe:
-        say("Ollama is not installed, so questions work in English only. For Hindi and other languages: https://ollama.com/download")
+        say("Ollama is not installed, so questions work in English, Hindi and Hinglish. For more languages: https://ollama.com/download")
         return None
     server, have = None, ollama_models()
     if have is None:
