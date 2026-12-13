@@ -53,7 +53,7 @@ There are two ways. Both open the same console, and neither needs keys.
 |---|---|---|
 | You need | a free GitHub account | [Python](https://www.python.org/downloads/release/python-31210/) 3.10 to 3.13 |
 | It watches | a machine GitHub lends you | your own computer |
-| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop). If it is missing, the console offers to install it |
+| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop). If it is missing, the app installs it after you say yes |
 
 ### 1. In the browser
 Press the button, then **Create codespace**. The first time takes a few minutes, because GitHub prepares a new machine. The console then opens by itself. Open the same codespace again next time, and it starts much faster.
@@ -68,7 +68,7 @@ Press the button, then **Create codespace**. The first time takes a few minutes,
 1. Press the button to download `start.bat`.
 2. Double-click the downloaded file. If Windows blocks it, choose *More info*, then *Run anyway*.
 
-It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop.
+It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop. The first start also asks if it may install Docker, with the part of Windows that Docker needs (WSL). That happens in the background. Windows asks for permission, and may have to restart once; the app then opens by itself.
 
 **Mac or Linux**: paste this line in Terminal. It downloads the project into your home folder, sets everything up and opens the console.
 ```bash
@@ -83,7 +83,7 @@ You download and set it up **once**. The first start takes a few minutes.
 - **Prefer one line on Windows?** In PowerShell: `irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex`
 - **Already have the project?** Run `python3 start.py` in its folder (`py start.py` on Windows).
 
-[Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model. If something goes wrong, the console says what happened in plain words, tries again by itself where that is safe, and otherwise shows a **Try again** button.
+The chat's answers are written by [Groq](https://groq.com), an online AI, from what the app measured. Your question, the readings, facts about the computer such as its processor and free disk space, and the names of the busiest programs are sent. A small mark under each answer says who wrote it. Without internet the app's own answers are the fallback. `ONLINE_AI=false` in `backend/.env` switches it off. If something goes wrong, the console says what happened in plain words, tries again by itself where that is safe, and otherwise shows a **Try again** button.
 
 ### Using it
 Open *Ask in plain words* and type in English, Hindi or Hinglish:
@@ -143,6 +143,6 @@ Everyone collected data, and the preprocessing is joint work. From there each pe
 - **Root cause is a lead, not proof.**
 - **Optimiser results are simulated.** The backend measures real before-and-after readings, but only on test containers it starts itself. It never changes your own programs.
 - **Few laptops.** A new one may score lower than the figures above.
-- **Simple questions only.** The language model knows eleven kinds of question. It understood 91% of 131 test sentences it had not seen, all written for this project, so real users may score lower.
+- **Simple questions only.** Without Groq the chat knows twelve kinds of question. It understood 91% of 141 test sentences it had not seen, all written for this project, so real users may score lower. Groq can make mistakes, and its free limit is shared by everyone who uses the project.
 - **One computer, no login.** The service listens only on the computer it runs on.
 - **Not finished:** the XGBoost and LightGBM code is not in this repository.

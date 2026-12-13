@@ -22,7 +22,7 @@ from . import features
 DATA = config.DATA_DIR / "language"
 FILE = "language.pkl"
 SURE = 0.30                  # below this the sentence was not understood
-CLEAR = 0.60                 # above this it is right about 8 times in 10; below it the translator, if there is one, gives a second opinion
+CLEAR = 0.60                 # above this it is right about 8 times in 10; below it the online AI gives a second opinion
 
 # words that are Hindi when typed in English letters, and are not English words
 HINGLISH = set("""hai hain kya kyu kyun kyon mera meri mere karo kardo karu karna raha rahi rahe nahi nahin kaise kaun kitna kitni kitne isko ise iska
@@ -93,6 +93,13 @@ def load():
     return _model
 
 
+def _meant(text):
+    """the words without a part that was ruled out: "not cpu, fix memory" is about memory"""
+    words = clean(text)
+    left = set(re.sub(r"\bnot (the |my )?\w+", " ", words).split())
+    return left if _pick(left, KINDS) else set(words.split())
+
+
 def _pick(words, groups):
     return next((name for name, listed in groups.items() if words & set(listed.split())), None)
 
@@ -119,9 +126,13 @@ def spoken(text):
     return None if len(words) >= 3 and sum(w not in known for w in words) / len(words) >= 0.5 else "English"
 
 
+STOP_AND_GO = re.compile(r"\bstop[\s-]*(and|n|&)[\s-]*go\b", re.I)          # the name on our own button
+
+
 def understand(text):
-    words = set(clean(text).split())
+    text = STOP_AND_GO.sub("bursty", text)
+    words = _meant(text)
     p = load().predict_proba([text])[0]
     best = int(p.argmax())
     return {"intent": str(load().classes_[best]), "confidence": round(float(p[best]), 3), "sure": bool(p[best] >= SURE and words), "clear": bool(p[best] >= CLEAR),
-            "resource": _pick(words, TOPICS), "kind": _pick(words, KINDS), "level": _pick(words, LEVELS)}
+            "resource": _pick(words, TOPICS), "kind": "bursty" if words & set(KINDS["bursty"].split()) else _pick(words, KINDS), "level": _pick(words, LEVELS)}

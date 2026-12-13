@@ -88,19 +88,19 @@ Always the same shape, with a normal HTTP status:
 |---|---|
 | `POST /ask` | an answer to `{"text": "why is my laptop slow?"}`, up to 500 characters (below). Changes nothing |
 | `POST /ask/live` | the same, one JSON object per line while it works: `{"step": {"n": 1, "text": "Reading CPU, memory, disk and network", "result": null}}` when a step starts, again with its `result`, and last `{"answer": ...}` or `{"error": ...}` |
-| `GET /ask/status` | is the translator there, and example questions |
+| `GET /ask/status` | is the online AI (Groq) active, and example questions |
 
 ```json
 {"answer": "Yes, something is wrong. The disk is very busy. The clearest sign: Disk writing is 420 MB/s, usually 3.",
- "answer_english": null, "language": "English",
+ "answered_by": "fallback", "language": "English",
  "facts": [{"label": "Disk", "value": "420.0 MB/s, very high"}],
  "actions": [{"kind": "fix", "label": "Fix the disk test", "method": "POST", "path": "/fix/apply", "body": {"container": "42b7cbdb3485"}}],
- "understood": {"intent": "problem", "confidence": 0.97, "resource": null, "english": null, "by": "our language model"},
+ "understood": {"intent": "problem", "confidence": 0.97, "resource": null},
  "steps": [{"n": 0, "text": "Understanding your question", "result": "Our language model reads it as: is something wrong? (97% sure)"}],
- "examples": [], "translator": {"available": true, "model": "qwen2.5:7b", "note": null}, "simulated": false}
+ "examples": [], "simulated": false}
 ```
 Show each item of `actions` as a button and send exactly its `method`, `path` and `body` when it is pressed. `kind` is `start`, `stop`, `fix`, `undo` or `docker`.
-`language` is the language of `answer`; `answer_english` is set when Qwen translated it. `understood.intent` is null when the sentence was not understood.
+`language` is the language of `answer`; `answered_by` is `groq`, `fallback` (our own answer, because Groq could not be reached) or `own` (whether a program may be closed is never left to an AI, and neither is an answer that would claim something was done). `understood.intent` is null when the sentence was not understood.
 
 ### This machine
 | Endpoint | Gives |
@@ -146,7 +146,7 @@ Real fixes are only made on Docker containers the agent started itself, never on
 | Endpoint | Does |
 |---|---|
 | `GET /workloads` | the agent's containers |
-| `POST /docker/start` | after the person agreed, `{"install": true}`: installs Docker when it is missing, opens it and waits. A job; its result has `installed` and `ready` |
+| `POST /docker/start` | after the person agreed, `{"install": true}`: installs Docker when it is missing (on Windows also WSL, which it needs), opens it and waits. A job; its result has `installed` and `ready`, and on Windows sometimes `restart` (restart the computer once) or `refused` (Windows did not get permission) |
 | `POST /workloads` | start one: `{"kind": "cpu", "intensity": "high"}`. Kinds: cpu, memory, disk, network, bursty, stress, normal. The very first start takes a minute or two |
 | `DELETE /workloads/{container}` | stop and remove it |
 | `GET /workloads/{container}/stress` | measured stress, 3 to 5 s |

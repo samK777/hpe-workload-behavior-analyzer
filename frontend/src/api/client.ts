@@ -120,7 +120,7 @@ export async function call<T>(method: string, path: string, body?: unknown, time
   return data as T;
 }
 
-const SILENT = 100000; // no line for this long (ms): give up. One translation may take 45 s
+const SILENT = 100000; // no line for this long (ms): give up.
 
 /** POST /ask/live: calls onStep for every progress line and returns the answer at the end. */
 export async function askLive(text: string, onStep: (step: Step) => void): Promise<AskAnswer> {

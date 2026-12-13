@@ -110,7 +110,7 @@ def apply_fix(container, settings, scenario=None, severity=None, source=None, pr
 
 
 def _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id, before):
-    host = c.host()
+    host = c.room(container)
     before = before or c.peak(container, host)
     steps = plan(settings, before, host, kind)
     skipped = {k: s["skip"] for k, s in steps.items() if "skip" in s}

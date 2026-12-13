@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 
 from .. import config
@@ -20,6 +21,7 @@ KINDS = ["cpu", "memory", "disk", "network", "bursty", "stress", "normal"]
 POOL_KINDS = ["cpu", "bursty", "disk", "stress"]           # kinds with a number of workers that can change
 BUILD = {"Dockerfile": config.BACKEND_DIR / "workload/Dockerfile", "runner.py": config.BACKEND_DIR / "workload/runner.py",
          "generators": config.SRC_DIR / "collection/hpe_workload_generators.py"}
+BOX_EXTRA_MB, BOX_FULL = 12, 0.785                         # memory test: what Python itself needs, and how full the box gets (high, but a fix can help)
 TOOLS_IMAGE = "hpe-agent-tc"       # tiny alpine + iproute2, built on first use: sets network and disk limits from outside
 TOOLS_DOCKERFILE = "FROM alpine:3.20\nRUN apk add --no-cache iproute2\n"
 
@@ -130,7 +132,11 @@ def start_workload(kind, memory_mb=600, intensity="medium"):
         raise ValueError(f"kind must be one of {KINDS}")
     host()
     image = _image()
-    cid = docker("run", "-d", "--init", "--label", f"{config.AGENT_LABEL}=1", "--label", f"hpe.kind={kind}",
+    box = []
+    if kind == "memory":                                           # its own small memory to fill, so nobody's laptop has to be filled for a test
+        size = int((memory_mb + BOX_EXTRA_MB) / BOX_FULL * 1024 ** 2)
+        box = ["--memory", str(size), "--memory-swap", str(size), "--label", f"hpe.box_bytes={size}"]
+    cid = docker("run", "-d", "--init", *box, "--label", f"{config.AGENT_LABEL}=1", "--label", f"hpe.kind={kind}",
                  "--label", f"hpe.intensity={intensity}", "--label", f"hpe.memory_mb={memory_mb}", image, kind, intensity, str(memory_mb))
     return {"container": cid[:12], "kind": kind, "intensity": intensity, "memory_mb": memory_mb, "image": image}
 
@@ -193,14 +199,25 @@ def _raw_stats(container):
             "block": rd + wr, "pkts": pkts, "net_bytes": nbytes}
 
 
+@lru_cache(maxsize=256)
+def _box_bytes(container):
+    return int(owned(container).get("hpe.box_bytes", 0))            # labels never change
+
+
+def room(container, on=None):
+    """what this container can fill: the Docker machine, but for a memory test the memory its box was started with"""
+    on = on or host()
+    return {**on, "memory_bytes": _box_bytes(container) or on["memory_bytes"]}
+
+
 def measure(container, on=None):
-    """stress of one container on the optimiser's 0..1 scale (CPU and memory as a share of the Docker machine)"""
+    """stress of one container on the optimiser's 0..1 scale (CPU and memory as a share of room())"""
     return samples(container, on, 1)[0]
 
 
 def samples(container, on=None, times=3):
     """a few measurements in a row, oldest first. `docker stats` itself watches for a second or more, so no extra waiting is needed"""
-    on = on or host()
+    on = room(container, on)
     raw = [_raw_stats(container) for _ in range(times + 1)]
     return [_between(a, b, on) for a, b in zip(raw, raw[1:])]
 

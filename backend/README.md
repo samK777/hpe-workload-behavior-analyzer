@@ -83,12 +83,12 @@ app/db.py, jobs.py                               Supabase or memory; background 
 app/routes/       system, ask, optimise, fix     the endpoints
 app/services/     features, diagnosis, windows_model, team_detectors, root_cause     reading and judging
                   optimiser, safety, remediation, containers, watcher, telemetry     fixing and watching
-                  language, assistant, texts, translator     questions in plain words
+                  language, assistant, texts, computer, online   questions in plain words
 app/core/         loads the team's own scripts from src/
 workload/         the image for the agent's test workloads
 train_models.py   builds models/ from the dataset
 eval/             fault test, best-version check, detector comparison
-supabase/         database tables
+supabase/         database tables, and the function for the online AI
 tests/
 ```
 
@@ -169,15 +169,16 @@ It scores the change on V3 runs and on Windows laptops the models never saw, and
 
 | Measured on | Right |
 |---|---|
-| 131 sentences in `data/language/check.txt`, never used for training | 91% |
+| 141 sentences in `data/language/check.txt`, never used for training | 91% |
 | of these, Hindi and Hinglish | 25 of 26 |
 | 5-fold cross-validation on the examples (harder: each example is meant to be different) | 70% |
 
 All sentences were written for this project, so real users may score lower. To teach it more, add lines to `examples.txt` and run `train_models.py`.
 
-**Qwen (optional).** With [Ollama](https://ollama.com/download) running and `ollama pull qwen2.5:7b` (or `3b`, `1.5b` on smaller computers), it reads languages our model does not know,
-gives a second opinion when our model is unsure, translates the answer into 12 languages it writes well, and explains words we have no text for. It runs on this computer, gets
-no readings to judge, and a translation that changes a number is thrown away. `TRANSLATOR=off` switches it off.
+**The online AI (Groq).** It writes the answers, in any language. The backend sends the question, our own checked answer and, where needed, a sheet of measured facts (`computer.py`) to the
+function `supabase/functions/answer`, which holds the Groq key, so no key is needed on any computer. It never decides anything: buttons, the diagnosis and whether a program may be closed come
+from our own code, and a sentence about this computer with a number that is not in the facts is left out. After a failure it is left alone for half a minute and our own answer is given.
+`ONLINE_AI=false` switches it off. To host your own: `supabase functions deploy answer --no-verify-jwt`, set the secret `GROQ_API_KEY`, and point `ONLINE_AI_URL` to it.
 
 ## Known limits
 - XGBoost (Avichal) and LightGBM (Arshita) classifiers are not in the repository. On the same folds they scored below Random Forest (0.510 and 0.525

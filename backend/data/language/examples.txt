@@ -1,6 +1,9 @@
 # Example sentences the language model learns from. One sentence per line under its meaning. Add your own and run train_models.py.
 
 [problem]
+why does my browser keep crashing
+my pc has been slow since yesterday
+why has my laptop been so slow since the update
 why is my laptop slow
 my computer is so slow today
 is something wrong with my machine
@@ -79,6 +82,8 @@ mera pc kyun atakta hai
 लैपटॉप गरम क्यों हो रहा है
 
 [readings]
+how much of the processor is being used
+what is the memory at
 how much memory am i using
 what is my cpu usage
 show me the cpu
@@ -130,6 +135,12 @@ cpu ka percent batao
 डिस्क की स्पीड कितनी है
 
 [programs]
+what should i close
+which app should i close first
+what is chrome doing
+how much memory does chrome use
+is it safe to close chrome
+kaunsa app band karu
 what is using my cpu
 which app is eating my memory
 which program is making it slow
@@ -169,6 +180,15 @@ chal rahe programs dikhao
 सबसे भारी ऐप कौन सा है
 
 [start_load]
+test everything
+start all tests
+start a test
+which tests are there
+which tests can you run
+what tests do you have
+kaun kaun se test hain
+koi test shuru karo
+कौन से टेस्ट हैं
 start a cpu load
 create a memory load
 run a disk test
@@ -251,6 +271,9 @@ cpu test roko
 टेस्ट खत्म करो
 
 [fix]
+make the network less busy
+lower the memory usage
+can you reduce the load on my disk
 fix it
 please fix this
 fix my laptop
@@ -372,7 +395,57 @@ kal koi dikkat thi kya
 अब तक क्या हुआ
 पिछली समस्याएं दिखाओ
 
+[computer]
+how many cores do i have
+how many cores does this computer have
+what processor do i have
+how much disk space is left
+how much free space do i have
+is my disk nearly full
+how big is my hard drive
+how much storage is free
+how much ram is installed
+how much memory does this laptop have in total
+how many gb of ram do i have
+which version of windows is this
+what operating system is this
+what are the specs of my computer
+when did i last restart
+how long since the last reboot
+how is my battery
+how much battery is left
+is my laptop charging
+what graphics card do i have
+do i have a gpu
+what is the temperature of my cpu
+mere laptop mein kitni ram hai
+disk mein kitni jagah khaali hai
+kitne core hain
+battery kitni hai
+laptop kab se chalu hai
+kaunsa processor hai
+kaunsa windows hai
+मेरे कंप्यूटर में कितनी रैम है
+डिस्क में कितनी जगह खाली है
+बैटरी कितनी है
+कौन सा प्रोसेसर है
+
 [explain]
+what is the memory test
+what does the network test do
+what does the disk test do
+is the test safe
+can the test damage my laptop
+what is docker
+do i have a virus
+who made you
+which model do you use
+why do you need docker
+what is a gpu
+what is the difference between cpu and ram
+cpu test kya karta hai
+kya test safe hai
+टेस्ट सुरक्षित है क्या
 what does stress mean
 what is cpu
 what is ram
@@ -458,6 +531,9 @@ dhanyavaad
 धन्यवाद
 
 [other]
+how do i fix my car
+what is a good film to watch
+tell me about elephants
 what is the weather today
 tell me a joke
 write a python program

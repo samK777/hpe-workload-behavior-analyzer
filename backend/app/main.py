@@ -9,8 +9,17 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, errors
 from .routes import ask, fix, optimise, system
-from .services import containers, diagnosis, features, language, optimiser
+from .services import containers, diagnosis, docker_setup, features, language, optimiser
 from .services.watcher import watcher
+
+
+def prepare_tests():
+    if config.SET_UP_DOCKER:
+        out = docker_setup.set_up()
+        print("\n> " + ("Docker is ready. Tests and fixes can be used now" if out["ready"] else
+                        "Everything is installed. Save your work and restart the computer once. The app then opens by itself" if out.get("restart")
+                        else "Docker is not ready yet. The console says what to do when you ask for a test"), flush=True)
+    containers.prepare()
 
 
 @asynccontextmanager
@@ -24,7 +33,7 @@ async def lifespan(app):
     if config.WATCH:
         watcher.start()
     if config.PREPARE:
-        threading.Thread(target=containers.prepare, daemon=True, name="prepare").start()
+        threading.Thread(target=prepare_tests, daemon=True, name="prepare").start()
     yield
     watcher.stop()
 

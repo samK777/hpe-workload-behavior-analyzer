@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from ..errors import describe
 from ..models import AskRequest
-from ..services import assistant, texts, translator
+from ..services import assistant, online, texts
 
 router = APIRouter(tags=["ask"])
 
@@ -15,7 +15,7 @@ router = APIRouter(tags=["ask"])
 @router.post("/ask")
 def ask(req: AskRequest):
     """A question in plain words, answered in plain words. Changes nothing: `actions` are buttons, each one a normal call of this API.
-    It knows English, Hindi and Hinglish itself; Qwen on Ollama adds other languages."""
+    Groq, the online AI, writes the answer from what was measured here; without it our own answer is given (`answered_by`)."""
     return assistant.answer(req.text)
 
 
@@ -44,5 +44,5 @@ def ask_live(req: AskRequest):
 
 @router.get("/ask/status")
 def status():
-    """is the translator (Qwen on Ollama) there, and example questions"""
-    return {"translator": translator.status(), "examples": texts.EXAMPLES[0]}
+    """is the online AI (Groq) active, and example questions"""
+    return {"online": online.status(), "examples": texts.EXAMPLES[0]}

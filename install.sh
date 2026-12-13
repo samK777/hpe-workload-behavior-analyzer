@@ -24,6 +24,8 @@ main() {
     rm -rf "$temp"
   fi
   echo "> Next time, double-click start.command in that folder"
+  # in "curl ... | bash" the keyboard is not connected, and the first start asks one question
+  if [ -t 1 ] && [ -r /dev/tty ]; then exec bash "$folder/start.command" "$@" < /dev/tty; fi
   exec bash "$folder/start.command" "$@"
 }
 main "$@"

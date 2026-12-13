@@ -148,7 +148,7 @@ export const useOptimise = () =>
     (b) => b,
   );
 
-export const useAskStatus = () => useQuery({ queryKey: ['ask-status'], queryFn: get<AskStatus>('/ask/status'), refetchInterval: 30000 });
+export const useAskStatus = () => useQuery({ queryKey: ['ask-status'], queryFn: get<AskStatus>('/ask/status'), refetchInterval: 5000 });
 
 export function useDemoMode() {
   const [demo, setDemo] = useState(connection.demo);
