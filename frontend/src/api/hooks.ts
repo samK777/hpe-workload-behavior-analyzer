@@ -64,12 +64,25 @@ export const useChecked = (scenario: string, severity: string) =>
     enabled: !!scenario && !!severity,
     retry: 0,
   });
-export const useJobs = () => useQuery({ queryKey: ['jobs'], queryFn: get<{ jobs: Job[] }>('/jobs?limit=20'), refetchInterval: 10000 });
-export const useTrials = (jobId: string | null) =>
+export const useJobs = () =>
   useQuery({
-    queryKey: ['trials', jobId],
-    queryFn: get<{ trials: Trial[] }>(`/optimise/${jobId}/trials`),
+    queryKey: ['jobs'],
+    queryFn: get<{ jobs: Job[] }>('/jobs?limit=20'),
+    // quicker while something runs, so a finished search shows up in the comparison at once
+    refetchInterval: (q) => (q.state.data?.jobs.some((j) => j.status === 'queued' || j.status === 'running') ? 1500 : 10000),
+  });
+/**
+ * The trials of one search. While it runs (running = true) they are polled, and each has its outcome and score but not its
+ * settings, so they are kept under their own key and never stand in for the finished list that useTrialsOf reads.
+ */
+export const useTrials = (jobId: string | null, running = false) =>
+  useQuery({
+    queryKey: running ? ['trials', jobId, 'live'] : ['trials', jobId],
+    queryFn: get<{ trials: Trial[]; finished?: boolean }>(`/optimise/${jobId}/trials`),
     enabled: !!jobId,
+    refetchInterval: running ? 1500 : false,
+    // keep the chart on screen when the search finishes and the key changes, but never show another search's trials
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === jobId ? prev : undefined),
     retry: 0,
   });
 

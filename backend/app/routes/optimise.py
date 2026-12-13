@@ -64,8 +64,10 @@ def job(job_id: str):
 
 @router.get("/optimise/{job_id}/trials")
 def trials(job_id: str):
-    """every trial of a finished search, for charts (simulated)"""
-    rows = optimiser.read_trials(job_id)
-    if rows is None:
-        raise HTTPException(404, "no trials for that job (not finished, or not an optimiser job)")
-    return {"job_id": job_id, "trials": rows, "simulated": True}
+    """every trial of a search, for charts (simulated). While it runs (`finished` false) each trial has its outcome and score
+    but not its settings; poll again until `finished` is true for the full rows."""
+    found = optimiser.read_trials(job_id)
+    if found is None:
+        raise HTTPException(404, "no trials for that job (not started, or not an optimiser job)")
+    rows, finished = found
+    return {"job_id": job_id, "trials": rows, "finished": finished, "simulated": True}

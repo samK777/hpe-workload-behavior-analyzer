@@ -55,7 +55,26 @@ def test_optimise_job(method):
     for k, lo, hi in zip(config.KNOBS, config.LO, config.HI):
         assert lo <= res["best_settings"][k] <= hi
     t = client.get(f"/optimise/{j['id']}/trials").json()
-    assert len(t["trials"]) == 20 and t["simulated"]
+    assert len(t["trials"]) == 20 and t["simulated"] and t["finished"]
+
+
+def test_trials_while_running(monkeypatch, tmp_path):
+    """while a search runs, its trials so far can be read (outcomes, no settings); once it is done, the full rows"""
+    monkeypatch.setattr(optimiser, "TRIALS_DIR", tmp_path)
+    seen = []
+
+    def progress(done, total):                   # called after each trial, while the search is still running
+        t = client.get("/optimise/live-test/trials").json()
+        seen.append((done, len(t["trials"]), t["finished"], t["trials"][-1]))
+
+    optimiser.run("cpu_saturation", "medium", "ga", 12, 1, progress, "live-test")
+    assert len(seen) >= 12
+    for done, count, finished, last in seen:
+        assert count == done and not finished
+        assert last["trial"] == done and "score" in last and "cpu_cap" not in last
+    t = client.get("/optimise/live-test/trials").json()
+    assert t["finished"] and len(t["trials"]) == 12 and "cpu_cap" in t["trials"][0]
+    assert client.get("/optimise/not-a-job/trials").status_code == 404
 
 
 def test_optimise_is_reproducible():

@@ -48,7 +48,7 @@ GitHub Pages, an S3 bucket, nginx, or opened from disk.
 | `/diagnosis` | Summary, root-cause signals against the usual level, workload classifier, every member's detector on the same reading | `/diagnose` (5 s) |
 | `/incidents` | Incident log with detail drawer, auto-watch start/stop/check, report a problem | `/incidents`, `/incidents/{id}`, `/watch*`, `POST /incidents` |
 | `/remediation` | Fix mode, checked plan (Member 1 vs Member 2 after Member 3's rules), test workloads, apply with job progress, history with undo | `/fix/status`, `PUT /fix/mode`, `/recommendations/checked`, `/workloads*`, `POST /fix/apply`, `/jobs/{id}`, `/fixes`, `POST /fix/rollback` |
-| `/optimiser` | Start a search, progress, score per trial, best settings, the 18 recommended cases | `POST /optimise`, `/jobs`, `/jobs/{id}`, `/optimise/{id}/trials`, `/recommendations` |
+| `/optimiser` | Start a search, the score of each trial as it arrives, best settings, BO vs GA vs random search on the same case (best score so far per trial), the 18 recommended cases | `POST /optimise`, `/jobs`, `/jobs/{id}`, `/optimise/{id}/trials` (1.5 s while a search runs), `/recommendations` |
 | `/research` | The V3.3 HDBSCAN study and its root-cause tables: thresholds, quality checks, clusters, candidates, episodes, 120 strongest records | none: `src/data/research.json` |
 | `/models` | How the saved models were trained and scored (GroupKFold, Windows laptop model, detector ROC-AUC) | `/models` |
 | `/reports` | The team's PDFs | `/reports`, `/reports/{name}` |
