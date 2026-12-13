@@ -98,7 +98,7 @@ export const useSetFixMode = () =>
 export const useWatchAction = () =>
   useAction<'start' | 'stop' | 'check', Watch>('POST', (a) => `/watch/${a}`, ['watch', 'overview', 'incidents']);
 export const useReportIncident = () =>
-  useAction<{ text: string; source: string }, Incident>('POST', () => '/incidents', ['incidents', 'overview'], (b) => b);
+  useAction<{ text: string; source: 'chat' | 'manual' }, Incident>('POST', () => '/incidents', ['incidents', 'overview'], (b) => b);
 export const useStartWorkload = () =>
   useAction<{ kind: string; intensity: string; memory_mb?: number }, Workload>('POST', () => '/workloads', ['workloads'], (b) => b);
 export const useStopWorkload = () => useAction<string, unknown>('DELETE', (c) => `/workloads/${c}`, ['workloads']);
