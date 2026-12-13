@@ -179,5 +179,5 @@ The finished job's `result`: `applied`, `recovered`, `recovery_time_s`, `stress_
 | `GET /recommendations` | best settings from the full study; filter with `?scenario=cpu_saturation&severity=high` |
 | `GET /recommendations/checked` | both optimisers' settings for one case after the safety rules; needs `?scenario=...&severity=...` |
 | `POST /optimise` | start a search: `{"scenario": "cpu_saturation", "severity": "high", "method": "bo", "budget": 100}` |
-| `GET /optimise/{job_id}/trials` | every trial of a finished search, for a chart |
+| `GET /optimise/{job_id}/trials` | every trial of a search, for a chart. While it runs, `finished` is false and each trial has its outcome and `score` but not its settings; poll every second or two until `finished` is true |
 | `GET /jobs` and `GET /jobs/{job_id}` | `status` is queued, running, done or failed, with `progress`, `result` and `error` |

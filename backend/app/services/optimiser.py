@@ -17,6 +17,7 @@ assert m2.THETA == config.THETA
 
 TRIALS_DIR = config.DATA_DIR / "trials"
 _scenarios = None
+_running = {}              # job id -> the trials so far of a search still running: outcomes only, the settings come with the file
 
 
 def load_scenarios(force=False):
@@ -77,24 +78,37 @@ def search(stress, sigma=0.06, budget=40, seeds=(0, 1, 2)):
 
 
 class _TrialLog(list):
-    """run_search appends one row per trial; this reports progress as it happens (no change to the search)."""
+    """run_search appends one row per trial; this reports progress and the trial's outcome as it happens (no change to the search)."""
 
-    def __init__(self, total, progress):
+    def __init__(self, total, progress, live=None):
         super().__init__()
-        self.total, self.progress = total, progress
+        self.total, self.progress, self.live = total, progress, live
 
     def append(self, row):
         super().append(row)
+        if self.live is not None:                # one whole dict per append, so a reader never sees half a trial
+            self.live.append({"trial": len(self), **{name: float(v) for name, v in zip(m2.LOG_NAMES, row)}})
         if self.progress:
             self.progress(len(self), self.total)
 
 
 def run(scenario_name, severity, method="bo", budget=100, seed=0, progress=None, job_id=None):
-    """One optimiser run for one scenario + severity. Returns the best settings and the trial history."""
+    """One optimiser run for one scenario + severity. Returns the best settings and the trial history.
+    With a job_id, its trials can be read with read_trials while it runs."""
+    if not job_id:
+        return _run(scenario_name, severity, method, budget, seed, progress, None)
+    _running[job_id] = []
+    try:
+        return _run(scenario_name, severity, method, budget, seed, progress, job_id)
+    finally:
+        _running.pop(job_id, None)               # after the file is written, so the trials never disappear in between
+
+
+def _run(scenario_name, severity, method, budget, seed, progress, job_id):
     if method not in m2.SEARCH:
         raise ValueError(f"method must be one of {list(m2.SEARCH)}")
     r, sc = scenario(scenario_name, severity)
-    log = _TrialLog(budget, progress)
+    log = _TrialLog(budget, progress, _running.get(job_id))
     X, y, clips = m2.run_search(method, sc, m2.WEIGHTS, int(budget), int(seed), log)
     best = int(np.argmin(y))
     x = X[best]
@@ -131,10 +145,15 @@ def _save_trials(job_id, scenario_name, severity, method, seed, trials):
 
 
 def read_trials(job_id):
+    """(trials, finished): the saved file once a search has finished; while it runs, the outcome of each trial so far.
+    None when there is neither."""
+    live = _running.get(job_id)
+    if live is not None:                         # checked first: the file may be half written until the search is done
+        return list(live), False
     path = TRIALS_DIR / f"{job_id}.csv"
     if not path.exists():
         return None
-    return pd.read_csv(path).to_dict("records")
+    return pd.read_csv(path).to_dict("records"), True
 
 
 def recommendations(scenario_name=None, severity=None):

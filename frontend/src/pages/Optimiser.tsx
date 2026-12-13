@@ -145,8 +145,10 @@ export default function Optimiser() {
 function SearchResult({ id }: { id: string }) {
   const { data: job } = useJob<OptimiseResult>(id);
   const done = job?.status === 'done';
-  const trials = useTrials(done ? id : null);
+  const running = job?.status === 'running';
+  const trials = useTrials(done || running ? id : null, running);
   const r = job?.result;
+  const total = r?.budget ?? job?.progress?.total ?? (Number(job?.params.budget) || 'dataMax');
 
   const chart = useMemo(() => {
     let best = Infinity;
@@ -170,13 +172,14 @@ function SearchResult({ id }: { id: string }) {
           </div>
         )}
         {job.error && <Callout tone="danger">{job.error}</Callout>}
-        {done && (
+        {(done || running) && chart.length > 0 && (
           <>
             <div style={{ height: 240 }} role="img" aria-label="Score per trial, lower is better">
               <ResponsiveContainer>
                 <ComposedChart data={chart} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
                   <CartesianGrid vertical={false} />
-                  <XAxis dataKey="trial" tickLine={false} axisLine={false} />
+                  {/* the whole budget from the start, so the axis does not stretch while trials arrive */}
+                  <XAxis dataKey="trial" type="number" domain={[1, total]} allowDecimals={false} tickLine={false} axisLine={false} />
                   <YAxis tickLine={false} axisLine={false} width={44} />
                   <Tooltip
                     content={({ active, payload }) =>
