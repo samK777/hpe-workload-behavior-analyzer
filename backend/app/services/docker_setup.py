@@ -15,6 +15,7 @@ WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 MAC_APP = Path("/Applications/Docker.app")
 INSTALL_S, READY_S = 1800, 300                # a slow connection; the first opening, with Docker's terms to accept
 _one = threading.Lock()
+_ready = False                                # Windows has what Docker runs on: found once, it stays
 _restart = False                              # Windows has to restart once before Docker can work
 QUIET = {"stdin": subprocess.DEVNULL, "capture_output": True, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
@@ -55,7 +56,7 @@ def _ok(*command, seconds=20):
 def _virtual_machines():
     """is the Windows feature "Virtual Machine Platform" on"""
     return _ok("powershell", "-NoProfile", "-Command", "if ((Get-CimInstance Win32_OptionalFeature -Filter "
-               "\"Name='VirtualMachinePlatform'\").InstallState -ne 1) { exit 1 }")
+               "\"Name='VirtualMachinePlatform'\").InstallState -ne 1) { exit 1 }", seconds=60)
 
 
 def _without_wsl():
@@ -69,10 +70,12 @@ def _without_wsl():
 
 def windows_ready():
     """has Windows the parts that Docker runs on? Always yes on other systems"""
-    if not WINDOWS or _without_wsl():
+    global _ready
+    if not WINDOWS or _ready or _without_wsl():
         return True
     wsl = (Path(os.getenv("ProgramFiles", "C:/Program Files")) / "WSL/wsl.exe").exists() or _ok("wsl.exe", "--version")
-    return wsl and _virtual_machines()
+    _ready = wsl and _virtual_machines()
+    return _ready
 
 
 def _prepare_windows():
