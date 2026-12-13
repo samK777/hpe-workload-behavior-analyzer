@@ -100,7 +100,7 @@ Always the same shape, with a normal HTTP status:
  "examples": [], "simulated": false}
 ```
 Show each item of `actions` as a button and send exactly its `method`, `path` and `body` when it is pressed. `kind` is `start`, `stop`, `fix`, `undo` or `docker`.
-`language` is the language of `answer`; `answered_by` is `groq`, `fallback` (our own answer, because Groq could not be reached) or `own` (whether a program may be closed is never left to an AI). `understood.intent` is null when the sentence was not understood.
+`language` is the language of `answer`; `answered_by` is `groq`, `fallback` (our own answer, because Groq could not be reached) or `own` (whether a program may be closed is never left to an AI, and neither is an answer that would claim something was done). `understood.intent` is null when the sentence was not understood.
 
 ### This machine
 | Endpoint | Gives |

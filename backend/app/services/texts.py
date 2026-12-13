@@ -104,6 +104,7 @@ T = {
                 "Main {load} test theek kar sakta hoon. Main pehle maapunga, ek safe setting chununga, use lagaunga aur phir se maapunga. Agar fayda nahi hua, to sab pehle jaisa kar dunga."),
     "practice": ("This is a practice run: I will show what I would do, but change nothing.", "यह सिर्फ़ अभ्यास है: मैं दिखाऊँगा कि क्या करता, पर कुछ बदलूँगा नहीं।",
                  "Yeh sirf practice hai: main dikhaunga ki kya karta, par kuch badlunga nahi."),
+    "press": ("Press “{button}”.", "“{button}” दबाइए।", "“{button}” dabaiye."),
     "b_fix": ("Fix the {load} test", "{load} टेस्ट ठीक करें", "{load} test theek karein"),
     "no_fix": ("There is no fix in place, so there is nothing to undo.", "अभी कोई फिक्स लगा नहीं है, इसलिए वापस लेने के लिए कुछ नहीं है।", "Abhi koi fix laga nahi hai, isliye wapas lene ke liye kuch nahi hai."),
     "can_undo": ("I can put back the settings from before the last fix. The load will become heavy again.", "मैं पिछले फिक्स से पहले वाली सेटिंग वापस ला सकता हूँ। लोड फिर से बढ़ जाएगा।",

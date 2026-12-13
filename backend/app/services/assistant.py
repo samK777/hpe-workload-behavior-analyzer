@@ -22,8 +22,10 @@ log = logging.getLogger("uvicorn.error")
 PARTS = telemetry.RESOURCES
 OURS = "@this tool"                                     # our own process and the one that started it
 # parts of the operating system, or needed for the tests: never something to close
-SYSTEM = re.compile(r"(kernel_task|launchd|WindowServer|loginwindow|mds.*|coreaudiod|com\.apple\..*|System|Registry|Memory Compression|svchost|csrss|lsass|"
-                    r"services|smss|wininit|winlogon|dwm|explorer|MsMpEng|vmmem.*|systemd.*|init|sshd|dockerd|containerd.*|com\.docker.*|colima|limactl|qemu.*)$", re.I)
+SYSTEM = re.compile(r"(kernel_task|launchd|WindowServer|loginwindow|mds.*|coreaudiod|Finder|Dock|SystemUIServer|ControlCenter|Control Cent(?:re|er)|Spotlight|cfprefsd|"
+                    r"com\.apple\..*|System|Registry|Memory Compression|svchost|csrss|lsass|"
+                    r"services|smss|wininit|winlogon|dwm|explorer|fontdrvhost|ctfmon|sihost|taskhostw|RuntimeBroker|ShellExperienceHost|StartMenuExperienceHost|SearchHost|"
+                    r"MsMpEng|vmmem.*|systemd.*|init|sshd|dockerd|containerd.*|com\.docker.*|colima|limactl|qemu.*)$", re.I)
 WORTH = {"cpu": 10.0, "memory": 5.0}                    # below this (%), closing a program changes nothing a person would notice
 
 
@@ -332,7 +334,7 @@ def score(text, say):
 def term(text, u):
     """the listed explanation of one or two words in the sentence, or None"""
     words = set(language.clean(text).split())
-    if u["kind"] and words & TESTS:
+    if u["kind"] and words & TESTS and not words & HARM:
         return texts.KINDS[u["kind"]]
     found = [meaning for listed, meaning in texts.TERMS if words & set(listed.split())]
     if len(found) > 1 and words & {"difference", "vs", "versus", "between", "farak", "फ़र्क", "अंतर"}:
@@ -369,6 +371,7 @@ DO = {"problem": problem, "readings": readings, "programs": programs, "computer"
 ACTIONS = {"start_load", "stop_load", "fix", "undo"}
 ASKS = re.compile(r"^(what|why|how|will|is|are|does|do|did|which|who|when|where|should|compare)\b|\b(kya|kyun|kyu|kyon|kaise|kab|kaun|kitna|kitni|kitne)\b|क्या|क्यों|कैसे|कब|कौन|कितन", re.I)
 TESTS = {"test", "tests", "टेस्ट"}
+HARM = set("damage harm safe dangerous danger risk सुरक्षित नुकसान nuksaan nuksan".split())    # asked about safety, not what the test does
 WANT = set("buy more need enough upgrade chahiye kharidna चाहिए खरीदना".split())
 COVERED = 0.75                                          # from here on our own short answer fits the question
 
@@ -442,6 +445,8 @@ def answer(text, report=None):
             kind = got["kind"]
             buttons = DO[got["meaning"]](u | {"intent": got["meaning"], "kind": kind, "resource": kind if kind in PARTS else None}, text, at, say)[2]
             u["intent"] = got["meaning"]
+        elif len(buttons) == 1 and not foreign and u["intent"] in ACTIONS and not uncovered(u, text) and buttons[0]["label"].lower() not in said.lower():
+            by, said = "own", f"{ours(u, text, at, say)[0]} {say('press', button=buttons[0]['label'])}"      # "Fixing it now" would be untrue: nothing happens before the button is pressed
         u["sure"] = True
     elif by == "fallback" and (not u["sure"] or said in (say("no_word"), say("only_this"))):
         said += " " + say("no_online")

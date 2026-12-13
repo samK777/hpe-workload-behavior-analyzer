@@ -360,7 +360,7 @@ def test_any_other_question_is_answered_by_groq_from_the_facts(monkeypatch, text
 def test_groq_gets_our_checked_answer_and_the_buttons(monkeypatch):
     monkeypatch.setattr(containers, "docker_status", lambda: {"available": True})
     monkeypatch.setattr(containers, "list_workloads", lambda: [])
-    sent = groq(monkeypatch)
+    sent = groq(monkeypatch, answer="Press Start a disk test.")
     a = ask("start a disk test")
     assert a["answered_by"] == "groq" and [b["label"] for b in a["actions"]] == ["Start a disk test"]
     assert "I can start a disk test" in sent[0]["facts"] and "BUTTONS SHOWN UNDER THE ANSWER: Start a disk test" in sent[0]["facts"]
@@ -409,3 +409,31 @@ def test_all_six_tests_are_offered_and_explained(monkeypatch):
                                        ("disk mein kitni jagah khaali hai", "khaali hai"), ("do i have a virus", "do not look for viruses")])
 def test_questions_about_the_computer_itself(text, says):
     assert says in ask(text)["answer"]
+
+
+@pytest.mark.parametrize("name", ["Finder", "Dock", "explorer", "RuntimeBroker", "WindowServer"])
+def test_parts_of_the_system_stay_open(monkeypatch, name):
+    monkeypatch.setattr(assistant.telemetry, "top_processes", programs((7, name, 5, 1)))
+    a = ask(f"can I close {name}?")
+    assert a["answer"].startswith("No, ") and a["answered_by"] == "own"
+
+
+def test_a_question_about_harm_is_not_answered_with_what_the_test_does():
+    assert "closed box" in ask("will a test harm my files?")["answer"]
+
+
+@pytest.mark.parametrize("text", ["start a stop-and-go cpu test", "run the stop and go test", "bursty cpu test please"])
+def test_the_stop_and_go_test_is_known_by_the_name_on_its_button(monkeypatch, text):
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": True})
+    monkeypatch.setattr(containers, "list_workloads", lambda: [])
+    assert [b["body"]["kind"] for b in ask(text)["actions"]] == ["bursty"]
+
+
+def test_an_answer_never_claims_that_something_was_done(monkeypatch):
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": True})
+    monkeypatch.setattr(containers, "list_workloads", lambda: [])
+    groq(monkeypatch, answer="Starting the disk test now.")
+    a = ask("start a disk test")
+    assert a["answered_by"] == "own" and "Starting" not in a["answer"] and a["answer"].endswith("Press “Start a disk test”.")
+    groq(monkeypatch, answer="Press Start a disk test.")
+    assert ask("start a disk test")["answered_by"] == "groq"

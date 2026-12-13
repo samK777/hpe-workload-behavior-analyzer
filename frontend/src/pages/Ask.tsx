@@ -115,7 +115,7 @@ export default function Ask() {
 /** who wrote the answer */
 const BY = {
   groq: ['Answered by Groq', 'Written by the online AI from the live readings. It can make mistakes'],
-  own: ['Answered on this computer', 'Whether a program may be closed is looked up here, never left to an AI'],
+  own: ['Answered on this computer', 'Checked and written here, not by an AI'],
   fallback: ['Fallback: answered on this computer', 'Groq could not be reached, so this is our own answer'],
 } as const;
 

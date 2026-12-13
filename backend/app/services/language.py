@@ -126,9 +126,13 @@ def spoken(text):
     return None if len(words) >= 3 and sum(w not in known for w in words) / len(words) >= 0.5 else "English"
 
 
+STOP_AND_GO = re.compile(r"\bstop[\s-]*(and|n|&)[\s-]*go\b", re.I)          # the name on our own button
+
+
 def understand(text):
+    text = STOP_AND_GO.sub("bursty", text)
     words = _meant(text)
     p = load().predict_proba([text])[0]
     best = int(p.argmax())
     return {"intent": str(load().classes_[best]), "confidence": round(float(p[best]), 3), "sure": bool(p[best] >= SURE and words), "clear": bool(p[best] >= CLEAR),
-            "resource": _pick(words, TOPICS), "kind": _pick(words, KINDS), "level": _pick(words, LEVELS)}
+            "resource": _pick(words, TOPICS), "kind": "bursty" if words & set(KINDS["bursty"].split()) else _pick(words, KINDS), "level": _pick(words, LEVELS)}
