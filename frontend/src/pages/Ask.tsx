@@ -168,8 +168,8 @@ function Bubble({ m, busy }: { m: Message; busy: boolean }) {
 function Progress({ steps, title, running = false }: { steps: Step[]; title?: string; running?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="steps">
-      <button className="steps-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="work">
+      <button className="work-line" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={clsx(running && 'shimmer')}>{running ? steps.at(-1)?.text ?? '…' : title}</span>
         <ChevronDown size={14} aria-hidden style={{ transform: open ? 'rotate(180deg)' : undefined }} />
       </button>

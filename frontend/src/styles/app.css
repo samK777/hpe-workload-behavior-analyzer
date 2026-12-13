@@ -317,12 +317,12 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 .chat-form .input { flex: 1; min-width: 0; height: 42px; font-size: 15px; }
 .chat-form .btn { height: 42px; }
 .live-row { display: grid; grid-template-columns: 70px 1fr 40px; gap: 12px; align-items: center; font-size: 13px; }
-.steps { align-self: flex-start; max-width: 88%; font-size: 13px; color: var(--text-3); margin-bottom: -4px; }
-.steps-line { font: inherit; color: inherit; background: none; border: 0; padding: 2px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; }
-.steps-line:hover { color: var(--text); }
-.steps ol { list-style: none; margin: 6px 0 6px 4px; padding: 0 0 0 12px; border-left: 2px solid var(--border); display: grid; gap: 8px; }
-.steps li { display: flex; gap: 8px; color: var(--text-2); overflow-wrap: anywhere; }
-.steps li svg { flex: none; margin-top: 3px; color: var(--ok); }
+.work { align-self: flex-start; max-width: 88%; font-size: 13px; color: var(--text-3); margin-bottom: -4px; }
+.work-line { font: inherit; color: inherit; background: none; border: 0; padding: 2px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; }
+.work-line:hover { color: var(--text); }
+.work ol { list-style: none; margin: 6px 0 6px 4px; padding: 0 0 0 12px; border-left: 2px solid var(--border); display: grid; gap: 8px; }
+.work li { display: flex; gap: 8px; color: var(--text-2); overflow-wrap: anywhere; }
+.work li svg { flex: none; margin-top: 3px; color: var(--ok); }
 .shimmer { background: linear-gradient(90deg, var(--text-3) 35%, var(--text) 50%, var(--text-3) 65%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: text-shimmer 1.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 1s linear infinite; }

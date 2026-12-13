@@ -186,11 +186,14 @@ export async function run(action: AskAction, messageId: number) {
   }
 }
 
+const SOURCES: Record<string, string> = { member1: 'Optimiser 1 (learned action)', member2: 'Optimiser 2 (searched settings)', search: 'Optimiser 2 (new search for this stress)' };
+
 async function fix(action: AskAction, started: Record<string, any>) {
   const box = String(action.body?.container);
   watchBox(box);
   const limits = (names: string[]) => names.map((k) => `${label(k.replace('_cap', ''))} ${k.endsWith('_cap') ? pct(started.settings[k]) : num(started.settings[k], k === 'workers' ? 0 : 2)}`).join(', ');
-  result(say('chosen', { who: cap(String(started.source)) }));
+  const who = String(started.source).split(',')[0];
+  result(say('chosen', { who: SOURCES[who] ?? cap(who) }));
   begin(say('applying'));
   const applying = chat.steps.length - 1;
   const job = await finished(started.job_id);
