@@ -63,7 +63,9 @@ Press the button, then **Create codespace**. The first time takes a few minutes,
 ### 2. On your own computer
 **Windows**: one small file does everything.
 
-1. Open **[`start.bat`](https://github.com/samK777/hpe-workload-behavior-analyzer/blob/main/start.bat)** and press the download icon (*Download raw file*).
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-0B6E5F?style=for-the-badge)](https://github.com/samK777/hpe-workload-behavior-analyzer/releases/latest/download/start.bat)
+
+1. Press the button to download `start.bat`.
 2. Double-click the downloaded file. If Windows blocks it, choose *More info*, then *Run anyway*.
 
 It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop.
