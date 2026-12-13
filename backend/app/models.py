@@ -51,6 +51,10 @@ class WorkloadRequest(Request):
     memory_mb: int = Field(600, ge=64, le=32768)        # memory and stress only; at most 80% of the Docker machine
 
 
+class DockerRequest(Request):
+    install: Literal[True]                      # the person agreed to install Docker when it is missing
+
+
 class RollbackRequest(Request):
     fix_id: Optional[str] = None                 # empty = undo the last fix
 

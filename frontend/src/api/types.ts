@@ -301,7 +301,7 @@ export interface Report {
 /** POST /ask: nothing is changed by asking; each action is a button that calls one normal endpoint. */
 export interface AskAction {
   /** ask: the console's own button to ask a question again */
-  kind: 'start' | 'stop' | 'fix' | 'undo' | 'ask';
+  kind: 'start' | 'stop' | 'fix' | 'undo' | 'ask' | 'docker';
   label: string;
   method: 'POST' | 'DELETE';
   path: string;

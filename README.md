@@ -53,7 +53,7 @@ There are two ways. Both open the same console, and neither needs keys.
 |---|---|---|
 | You need | a free GitHub account | [Python](https://www.python.org/downloads/release/python-31210/) 3.10 to 3.13 |
 | It watches | a machine GitHub lends you | your own computer |
-| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop); the first start offers to install it |
+| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop). If it is missing, the console offers to install it |
 
 ### 1. In the browser
 Press the button, then **Create codespace**. The first time takes a few minutes, because GitHub prepares a new machine. The console then opens by itself. Open the same codespace again next time, and it starts much faster.
