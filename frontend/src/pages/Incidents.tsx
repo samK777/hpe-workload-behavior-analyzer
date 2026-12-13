@@ -121,7 +121,7 @@ export default function Incidents() {
               style={{ gap: 10 }}
               onSubmit={(e) => {
                 e.preventDefault();
-                if (text.trim()) report.mutate({ text: text.trim(), source: 'dashboard' }, { onSuccess: () => setText('') });
+                if (text.trim()) report.mutate({ text: text.trim(), source: 'manual' }, { onSuccess: () => setText('') });
               }}
             >
               <div className="field">
