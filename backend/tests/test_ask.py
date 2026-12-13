@@ -46,6 +46,17 @@ def test_questions_are_answered_without_a_translator(text, intent, part):
     assert a["understood"]["intent"] == intent and a["understood"]["resource"] == part and a["answer"] and a["actions"] == []
 
 
+def test_a_problem_without_a_clear_reading_is_still_answered(monkeypatch):
+    signal = {"metric": "cpu_percent", "resource": "CPU", "name": "CPU use", "value": 31.0, "unit": "%", "usual": 30.0}
+    monkeypatch.setattr(assistant.diagnosis, "ready", lambda: True)
+    monkeypatch.setattr(assistant.features.sampler, "start", lambda: None)
+    monkeypatch.setattr(assistant.diagnosis, "diagnose_live", lambda: {
+        "problem": True, "workload_type": "memory_intensive", "confidence": 0.6, "alarming_seconds": "8 of 10",
+        "root_cause": {"resource": None, "text": "no single reading stands out", "signals": [signal]}})
+    a = ask("why is my laptop so slow?")
+    assert a["understood"]["intent"] == "problem" and a["answer"] and "CPU use" not in a["answer"]
+
+
 def test_every_text_exists_in_three_languages_with_the_same_blanks():
     for key, three in texts.T.items():
         assert len(three) == 3 and (key == "by_qwen" or all(three)), key

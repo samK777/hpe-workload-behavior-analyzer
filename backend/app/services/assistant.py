@@ -130,7 +130,7 @@ def problem(u, text, at, say):
             out.append(say("mac_memory"))
         return " ".join(out + [say("ask_again")]), facts, []
     kind = d["workload_type"].replace("_intensive", "")
-    cause = d["root_cause"] if d["root_cause"] and d["root_cause"]["signals"] else None
+    cause = d["root_cause"] if d["root_cause"] and d["root_cause"]["resource"] else None     # None: no reading stands out
     if cause and kind in PARTS and cause["resource"].lower() != kind:
         kind = "unknown"                                # the two methods disagree: say what was seen, name no reason
     out = [say("wrong"), say(f"is_{kind}" if f"is_{kind}" in texts.T else "is_unknown")]
