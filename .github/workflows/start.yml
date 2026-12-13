@@ -2,10 +2,11 @@ name: One-command start
 # what a new user does: python start.py, on every system, with nothing installed but Python
 on:
   pull_request:
-    paths: ["start.py", ".devcontainer/**", "frontend/**", "backend/**", "src/**", ".github/workflows/start.yml"]
-  push:
-    branches: [main]
-    paths: ["start.py", ".devcontainer/**", "frontend/**", "backend/**", "src/**"]
+    paths: ["start.py", ".devcontainer/**", "frontend/**", "backend/**", "src/**", ".github/workflows/start.yml", "!**/*.md"]
+  workflow_dispatch:                     # or by hand, from the Actions tab
+concurrency:                             # a newer commit stops the checks of the older one
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -13,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]       # Linux is checked by browser-version below
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -33,6 +34,7 @@ jobs:
             grep -q '"intent":"problem"' answer.json
           done
       - name: Check the code style of the console
+        if: runner.os == 'macOS'               # the result is the same on every system
         working-directory: frontend
         run: npm run lint
 
