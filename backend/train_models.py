@@ -41,10 +41,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 from app import config                                   # noqa: E402
 from app.core import preprocess as pp                    # noqa: E402
 from app.services.features import history                # noqa: E402
-from app.services import language, root_cause, team_detectors, windows_model   # noqa: E402
+from app.services import features, language, root_cause, team_detectors, windows_model   # noqa: E402
 from app.core import gmm_anomaly_detection as gmm_av     # noqa: E402  Avichal's script, unchanged
 
 OUT = Path(__file__).parent / "models"
+SCORES = Path(__file__).parent / "data/scores.json"
+FOREST = dict(n_estimators=300, class_weight="balanced", random_state=42)
 SENTINEL = -999.0
 HISTORY_S, HISTORY_LEAF = 20, 5                 # second Random Forest: last 20 s, at least 5 rows per leaf
 NORMAL_QUANTILE = 0.99                          # alarm only above 99% of the team's normal rows
@@ -82,7 +84,7 @@ def group_cv(make, X, y, groups):
             "fold_accuracy": [float(a) for a in accs]}
 
 
-def train_gmm(df, live):
+def train_gmm(df, live, scores):
     """Avichal's GMM, using its own functions: 2,000-row stratified samples (seed 42), full covariance,
     reg_covar 1e-3, n_init 3, K by BIC over 2..15, score = negative log-likelihood, flag top 10%.
     His 47 features minus intensity_encoded (not measurable live) = 46.
@@ -92,8 +94,7 @@ def train_gmm(df, live):
     tr = gmm_av.stratified_sample(train, gmm_av.SAMPLE_N, gmm_av.MAIN_SEED)
     te = gmm_av.stratified_sample(test, gmm_av.SAMPLE_N, gmm_av.MAIN_SEED)
     Xtr, Xte = tr[feats].values, te[feats].values
-    bics = {k: gmm_av.fit_gmm(Xtr, k, gmm_av.MAIN_SEED).bic(Xtr) for k in gmm_av.K_RANGE}
-    k = min(bics, key=bics.get)
+    k = scores.get("gmm_k", lambda: min(gmm_av.K_RANGE, key=lambda k: gmm_av.fit_gmm(Xtr, k, gmm_av.MAIN_SEED).bic(Xtr)))
     model = gmm_av.fit_gmm(Xtr, k, gmm_av.MAIN_SEED)
     score = -model.score_samples(Xte)
     from sklearn.metrics import roc_auc_score
@@ -107,14 +108,15 @@ def train_gmm(df, live):
             "source": "gmm_anomaly_detection.py (Avichal; reconstructed script, see src/anomaly_detection/gmm/README.md)"}
 
 
-def train_windows():
+def train_windows(scores):
     """scored on each laptop by a model that never saw it, then fit on all of them"""
     runs = {k: windows_model.prepare(d) for k, d in windows_model.laptops().items()}
-    accs, f1s = [], []
-    for name, (X, y, use) in runs.items():
-        p = windows_model.fit([r for k, r in runs.items() if k != name]).predict(X[use])
-        accs.append(float(accuracy_score(y[use], p)))
-        f1s.append(float(precision_recall_fscore_support(y[use], p, average="macro", zero_division=0)[2]))
+
+    def new_laptop():
+        for name, (X, y, use) in runs.items():
+            p = windows_model.fit([r for k, r in runs.items() if k != name]).predict(X[use])
+            yield float(accuracy_score(y[use], p)), float(precision_recall_fscore_support(y[use], p, average="macro", zero_division=0)[2])
+    accs, f1s = zip(*scores.get("windows", lambda: list(new_laptop())))
     joblib.dump(windows_model.fit(list(runs.values())), OUT / windows_model.FILE, compress=3)
     print(f"Windows model: {len(runs)} laptops, on a laptop it never saw: accuracy {np.mean(accs):.4f}, macro F1 {np.mean(f1s):.4f}")
     return {"laptops": list(runs), "params": windows_model.PARAMS, "usual_level_s": windows_model.USUAL_S,
@@ -128,6 +130,26 @@ def train_language():
     joblib.dump(model, OUT / language.FILE, compress=3)
     print("language model:", scores)
     return scores
+
+
+class Scores:
+    """Measuring how good the models are takes most of the training time and gives the same result for the same data and code. So the
+    results are kept in data/scores.json, with a fingerprint of both. Anything else, or --scores: everything is measured again."""
+    def __init__(self):
+        files = [config.V3_CSV, *sorted(windows_model.RUNS_DIR.glob("windows_laptop_*.csv")), Path(__file__), *map(Path, (gmm_av.__file__, features.__file__,
+                 windows_model.__file__, team_detectors.__file__))]
+        self.key = hashlib.md5(b"".join(f.read_bytes().replace(b"\r\n", b"\n") for f in files)).hexdigest()
+        saved = json.loads(SCORES.read_text()) if SCORES.exists() else {}
+        self.current = saved.get("key") == self.key
+        self.known = saved["scores"] if self.current and "--scores" not in sys.argv else {}
+
+    def get(self, name, measure):
+        if name not in self.known:
+            self.known[name] = measure()
+        return self.known[name]
+
+    def save(self):
+        SCORES.write_text(json.dumps({"key": self.key, "sklearn": sklearn.__version__, "scores": self.known}, indent=1) + "\n")
 
 
 def main():
@@ -147,12 +169,7 @@ def main():
     assert labels.workload_type_encoded.tolist() == list(range(len(label_names)))
 
     y, groups = df["workload_type_encoded"], df["run_id"]
-    rf = lambda: RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42, class_weight="balanced")  # noqa
-    cv = {}
-    for name, cols in [("full", full), ("live", live)]:
-        cv[name] = group_cv(rf, df[cols].fillna(SENTINEL), y, groups)
-        print(f"RF GroupKFold(3) {name}: accuracy {cv[name]['accuracy_mean']:.4f} +/- {cv[name]['accuracy_std']:.4f}, "
-              f"macro F1 {cv[name]['macro_f1_mean']:.4f}")
+    rf = lambda: RandomForestClassifier(**FOREST, n_jobs=-1)  # noqa
 
     OUT.mkdir(exist_ok=True)
     X_live = df[live].fillna(SENTINEL)
@@ -160,11 +177,12 @@ def main():
     joblib.dump(model, OUT / "random_forest.pkl", compress=3)
 
     X_hist = history(X_live, HISTORY_S, SENTINEL, groups)
-    rfh = lambda: RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42, class_weight="balanced",  # noqa
-                                         min_samples_leaf=HISTORY_LEAF)
-    cv["history"] = group_cv(rfh, X_hist, y, groups)
-    print(f"RF GroupKFold(3) history: accuracy {cv['history']['accuracy_mean']:.4f} +/- {cv['history']['accuracy_std']:.4f}, "
-          f"macro F1 {cv['history']['macro_f1_mean']:.4f}")
+    rfh = lambda: RandomForestClassifier(**FOREST, n_jobs=-1, min_samples_leaf=HISTORY_LEAF)  # noqa
+    scores = Scores()
+    cv = {name: scores.get(name, lambda: group_cv(make, X, y, groups))
+          for name, make, X in [("full", rf, df[full].fillna(SENTINEL)), ("live", rf, X_live), ("history", rfh, X_hist)]}
+    for name, s in cv.items():
+        print(f"RF GroupKFold(3) {name}: accuracy {s['accuracy_mean']:.4f} +/- {s['accuracy_std']:.4f}, macro F1 {s['macro_f1_mean']:.4f}")
     joblib.dump(rfh().fit(X_hist, y), OUT / "random_forest_history.pkl", compress=3)
 
     iso = IsolationForest(n_estimators=300, contamination=0.10, max_samples=0.8, random_state=42, n_jobs=-1).fit(X_live)
@@ -178,20 +196,22 @@ def main():
 
     stress = (df["workload_type"] == "stress").astype(int)
     from sklearn.metrics import roc_auc_score
-    anomaly = {"isolation_forest": {"roc_auc_vs_stress_proxy": float(roc_auc_score(stress, -iso.score_samples(X_live))),
-                                    "flag_rate": float((iso.predict(X_live) == -1).mean())},
+    iso_score = iso.score_samples(X_live)
+    anomaly = {"isolation_forest": {"roc_auc_vs_stress_proxy": float(roc_auc_score(stress, -iso_score)),
+                                    "flag_rate": float((iso_score < iso.offset_).mean())},
                "copod": {"roc_auc_vs_stress_proxy": float(roc_auc_score(stress, cop.decision_scores_)),
                          "flag_rate": float(cop.labels_.mean()), "threshold": float(cop.threshold_)}}
     print("anomaly (fit on all rows, live features):", json.dumps(anomaly))
 
     team = team_detectors.fit(X_live, df["split"] == "train", SENTINEL)
     joblib.dump(team, OUT / team_detectors.FILE, compress=3)
-    rates = {k: round(float(f.mean()), 4) for k, (_, _, f) in team_detectors.flags(team, X_live, SENTINEL).items()}
+    rates = scores.get("flagged", lambda: {k: round(float(f.mean()), 4) for k, (_, _, f) in team_detectors.flags(team, X_live, SENTINEL).items()})
     print("team detectors, share of the dataset flagged:", rates)
 
-    gmm_meta = train_gmm(df, live)
-    win_meta = train_windows()
+    gmm_meta = train_gmm(df, live, scores)
+    win_meta = train_windows(scores)
     language_meta = train_language()
+    scores.save()
 
     meta = {
         "created_at": datetime.now(timezone.utc).isoformat(), "seconds": round(time.time() - t0, 1),
@@ -200,7 +220,7 @@ def main():
         "features_live": live, "features_full": full, "not_live": NOT_LIVE, "sentinel": SENTINEL,
         "scaler": scaler, "scaler_max_diff_vs_csv": worst, "labels": label_names,
         "rolling_window": pp.ROLLING_WINDOW, "collector_interval_s": 1.0,
-        "random_forest": {"params": {"n_estimators": 300, "class_weight": "balanced", "random_state": 42},
+        "random_forest": {"params": FOREST,
                           "cv_groupkfold3": cv, "trained_on": "all rows, live features",
                           "source": "train_classifiers_groupkfold.py (Ujjwal)"},
         "gmm": gmm_meta, "windows_model": win_meta, "language": language_meta,

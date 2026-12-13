@@ -192,3 +192,8 @@ def test_quiet_container_needs_no_fix_and_unknown_one_is_not_found():
         client.delete(f"/workloads/{cid}")
     assert client.get("/workloads/doesnotexist/stress").status_code == 404
     assert safety.review("memory_pressure", "high")["approved"] is False
+
+
+def test_the_kept_scores_belong_to_this_data_and_code():
+    import train_models
+    assert train_models.Scores().current, "data or code changed: run `python train_models.py` and commit data/scores.json"

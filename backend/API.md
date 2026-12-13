@@ -68,9 +68,13 @@ Always the same shape, with a normal HTTP status:
 | 409 | `conflict` | already rolled back, or the container is not running |
 | 503 | `collecting` | first 10 seconds after a start; retry after `details.try_again_in_s` |
 | 503 | `models_missing` | `train_models.py` has not been run |
-| 503 | `docker_unavailable` | Docker is not running; everything except workloads and fixes still works |
+| 503 | `docker_unavailable` | Docker cannot be used; everything except workloads and fixes still works. `details.reason`: `not_installed`, `not_running`, `not_allowed`, `wrong_mode`, `no_answer`, `build_failed` or `failed` |
 | 503 | `database_unavailable` | Supabase did not answer |
 | 500 | `internal_error` | a bug; the backend log has the details |
+
+**Trying again.** Reading calls and questions may be repeated at any time. The console repeats them by itself after `internal_error`, `database_unavailable` or a lost connection. `docker_unavailable` with `not_running` means nothing was changed, so that call may be repeated too. Any other action is only repeated when the person presses a button. The texts people see are in [`frontend/src/lib/problems.ts`](../frontend/src/lib/problems.ts).
+
+**A fix that meets a problem** is put back, and its result says why in `problem`. If Docker stopped and the old settings could not be put back, the result has `rollback_error` and the fix stays `kept`, so `POST /fix/rollback` works later.
 
 ## Words used everywhere
 - **stress**: 0 (healthy) to 1 (worst in the dataset) for `cpu`, `memory`, `disk`, `network`, plus `worst`. 0.30 or more is a problem.

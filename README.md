@@ -51,21 +51,29 @@ There are two ways. Both open the same console, and neither needs keys.
 
 | | 1. In the browser | 2. On your own computer |
 |---|---|---|
-| You need | a free GitHub account | Python 3.10 or newer |
+| You need | a free GitHub account | [Python](https://www.python.org/downloads/release/python-31210/) 3.10 to 3.13 |
 | It watches | a machine GitHub lends you | your own computer |
 | Tests and fixes | ready to use | need [Docker](https://www.docker.com/products/docker-desktop) open before you start |
 
 ### 1. In the browser
-Press the button, then **Create codespace**. The console opens by itself when it is ready, which takes several minutes the first time.
+Press the button, then **Create codespace**. The first time takes a few minutes, because GitHub prepares a new machine. The console then opens by itself. Open the same codespace again next time, and it starts much faster.
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/samK777/hpe-workload-behavior-analyzer)
 
 ### 2. On your own computer
-[Download the project](https://github.com/samK777/hpe-workload-behavior-analyzer/archive/refs/heads/main.zip), unzip it, open a terminal in that folder and run one command:
+Paste one line. It downloads the project into your home folder, sets everything up and opens the console. If Python is missing, it opens the official download page.
+
+**Mac or Linux**, in Terminal:
 ```bash
-python3 start.py
+curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.sh | bash
 ```
-On Windows, type `py start.py` instead. It installs, trains, builds and opens everything at http://localhost:8000. The first start takes a few minutes, later ones take seconds. [Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model.
+**Windows**, in PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex
+```
+The first start takes a few minutes. After that, double-click `start.command` (Mac) or `start.bat` (Windows) in the `hpe-workload-behavior-analyzer` folder. If you already have the project and Python, `python3 start.py` does the same.
+
+[Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model. If something goes wrong, the console says what happened in plain words, tries again by itself where that is safe, and otherwise shows a **Try again** button.
 
 ### Using it
 Open *Ask in plain words* and type in English, Hindi or Hinglish:

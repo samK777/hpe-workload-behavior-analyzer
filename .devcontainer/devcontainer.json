@@ -7,7 +7,16 @@
   },
   "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
   "onCreateCommand": "python3 start.py --prepare",
-  "postAttachCommand": "python3 start.py --no-browser",
-  "forwardPorts": [8000],
-  "portsAttributes": { "8000": { "label": "Console", "onAutoForward": "openBrowser" } }
+  // in the background, so that nothing typed in a terminal can stop it
+  "postStartCommand": "setsid nohup python3 start.py --no-browser > /tmp/console.log 2>&1 < /dev/null & sleep 1",
+  "postAttachCommand": "tail -n +1 -f /tmp/console.log",
+  // no forwardPorts: the port is found when the console answers, so the browser does not open on an error page
+  "portsAttributes": { "8000": { "label": "Console", "onAutoForward": "openBrowserOnce" } },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "vscode": {
+      // the Python add-on types a command into open terminals, which once stopped the console
+      "settings": { "python.terminal.activateEnvironment": false, "python-envs.terminal.autoActivationType": "off" }
+    }
+  }
 }

@@ -28,10 +28,31 @@ def _text(e):
     return str(e.args[0]) if isinstance(e, KeyError) and e.args else str(e)
 
 
+KNOWN = [(PermissionError, 403, "not_allowed"), (KeyError, 404, "not_found"), (ValueError, 400, "bad_request"), (Busy, 409, "conflict"),
+         (DockerError, 503, "docker_unavailable")]
+DATABASE = ("httpx", "httpcore", "postgrest", "storage3", "supabase")
+
+
+def describe(e):
+    """(status, code, message, details) of any error, in words a person can act on. What is not expected goes to the log, not to the person"""
+    if isinstance(e, ApiError):
+        return e.status, e.code, e.message, e.details
+    if type(e).__module__.split(".")[0] in DATABASE:
+        log.error("the database did not answer: %s", e)
+        return 503, "database_unavailable", "The database did not answer. Check the internet connection and try again", None
+    # raised on purpose by our own code, unlike a JSON, Unicode or file error from deep inside
+    ours = type(e) in (KeyError, ValueError, PermissionError, Busy, DockerError) and getattr(e, "errno", None) is None
+    for kind, status, code in KNOWN:
+        if ours and isinstance(e, kind):
+            return status, code, _text(e), {"reason": e.reason} if isinstance(e, DockerError) else None
+    log.error("unexpected error", exc_info=e)
+    return 500, "internal_error", "Something went wrong inside the program. Try again. If it keeps happening, the window it was started in shows the details", None
+
+
 def install(app):
     @app.exception_handler(ApiError)
     async def _(_, e):
-        return _answer(e.status, e.code, e.message, e.details)
+        return _answer(*describe(e))
 
     @app.exception_handler(HTTPException)
     async def _(_, e):
@@ -42,15 +63,7 @@ def install(app):
         fields = [{"field": ".".join(str(x) for x in d["loc"] if x != "body") or "body", "problem": d["msg"]} for d in e.errors()]
         return _answer(422, "invalid_input", "; ".join(f"{f['field']}: {f['problem']}" for f in fields), fields)
 
-    for kind, status, code in [(PermissionError, 403, "not_allowed"), (KeyError, 404, "not_found"), (ValueError, 400, "bad_request"),
-                               (Busy, 409, "conflict"), (DockerError, 503, "docker_unavailable")]:
-        def handler(_, e, status=status, code=code):
-            return _answer(status, code, _text(e))
+    async def handler(_, e):
+        return _answer(*describe(e))
+    for kind in [k for k, _, _ in KNOWN] + [Exception]:
         app.add_exception_handler(kind, handler)
-
-    @app.exception_handler(Exception)
-    async def _(request, e):
-        db = type(e).__module__.split(".")[0] in ("httpx", "postgrest", "storage3", "supabase")
-        log.error("%s %s failed", request.method, request.url.path, exc_info=e)
-        return _answer(503 if db else 500, "database_unavailable" if db else "internal_error",
-                       "the database did not answer" if db else "something went wrong inside the backend; see its log")

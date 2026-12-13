@@ -77,7 +77,7 @@ export const useTrials = (jobId: string | null) =>
 export function useJob<R>(id: string | null) {
   return useQuery({
     queryKey: ['job', id],
-    queryFn: get<Job<R>>(`/jobs/${id}`),
+    queryFn: () => call<Job<R>>('GET', `/jobs/${id}`, undefined, 30000, !connection.demo),
     enabled: !!id,
     refetchInterval: (q) => {
       const s = q.state.data?.status;

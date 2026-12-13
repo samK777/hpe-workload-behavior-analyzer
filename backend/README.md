@@ -13,7 +13,7 @@ Needs Python 3.10 or newer, from a full clone of this repository (the dataset is
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python train_models.py                       # once, about 2 minutes: builds models/
+.venv/bin/python train_models.py                       # once, about a minute: builds models/
 .venv/bin/uvicorn app.main:app --port 8000
 ```
 On Windows use `.venv\Scripts\python` in place of `.venv/bin/python`, and `.venv\Scripts\python -m uvicorn app.main:app --port 8000`.
@@ -186,7 +186,7 @@ no readings to judge, and a translation that changes a number is thrown away. `T
 - The new version has not been run on a real Windows laptop yet; its Windows model was tested on recordings from three.
 
 ## Saved models (models/, not in git)
-`.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using the settings in the team's scripts:
+`.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using the settings in the team's scripts. The scores are kept in `data/scores.json` and measured again when the data or the code changes, or with `--scores`:
 Random Forest (train_classifiers_groupkfold.py), Isolation Forest + COPOD (anomaly_detection_iforest_copod.py).
 - The scaler preprocess.py fitted was never saved; it is rebuilt from the train split and checked against the CSV (max difference 3e-12).
 - Live features: the team collector (`src/collection/hpe_collector.py`) + `preprocess.add_rolling_features`, unchanged.

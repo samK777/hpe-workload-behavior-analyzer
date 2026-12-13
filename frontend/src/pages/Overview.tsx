@@ -9,7 +9,7 @@ import { ago, label, num, pct } from '../lib/format';
 import summary from '../data/research-summary.json';
 
 export default function Overview() {
-  const { data: o, error, isLoading } = useOverview();
+  const { data: o, error, isLoading, refetch } = useOverview();
   const history = useHistory(300);
   const options = useOptions();
   const threshold = options.data?.problem_threshold ?? 0.3;
@@ -30,7 +30,7 @@ export default function Overview() {
           </>
         }
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={error} retry={refetch} />
 
       <div className="stack">
         <AskBox />

@@ -5,14 +5,14 @@ import { label, num, pct, when } from '../lib/format';
 type Any = Record<string, any>;
 
 export default function Models() {
-  const { data: m, error, isLoading } = useModels();
+  const { data: m, error, isLoading, refetch } = useModels();
   return (
     <>
       <PageHead
         title="Models & evaluation"
         sub="How the saved models were trained and how well they score on runs and machines they never saw. Reported by the backend from models/meta."
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={error} retry={refetch} />
       {isLoading && <Skeleton h={300} />}
       {m && <Body m={m} />}
     </>

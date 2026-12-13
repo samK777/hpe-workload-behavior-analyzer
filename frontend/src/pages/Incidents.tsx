@@ -27,7 +27,7 @@ export default function Incidents() {
           sub={list.data ? `${list.data.incidents.length} recorded` : undefined}
           pad={false}
         >
-          <ErrorNote error={list.error} />
+          <ErrorNote error={list.error} retry={list.refetch} />
           {list.isLoading ? (
             <div className="card-body">
               <Skeleton h={160} />
@@ -152,7 +152,7 @@ export default function Incidents() {
 }
 
 function IncidentDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data: i, error } = useIncident(id);
+  const { data: i, error, refetch } = useIncident(id);
   const t = i?.telemetry;
   return (
     <>
@@ -170,7 +170,7 @@ function IncidentDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         </div>
         <div className="drawer-body stack">
-          <ErrorNote error={error} />
+          <ErrorNote error={error} retry={refetch} />
           {!i ? (
             <Skeleton h={300} />
           ) : (

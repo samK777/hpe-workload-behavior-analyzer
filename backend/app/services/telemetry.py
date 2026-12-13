@@ -2,6 +2,7 @@
 same 0..1 scale the optimiser uses (0 = healthy machine in the dataset, 1 = worst workload in the dataset)."""
 import math
 import time
+from types import SimpleNamespace
 
 import psutil
 
@@ -10,10 +11,19 @@ from . import optimiser
 RESOURCES = ["cpu", "memory", "disk", "network"]
 
 
+NO_DISK = SimpleNamespace(read_bytes=0, write_bytes=0)
+NO_NET = SimpleNamespace(packets_sent=0, packets_recv=0, bytes_sent=0, bytes_recv=0)
+
+
+def _counters():
+    """psutil gives None on a machine that counts no disk or network traffic, such as some containers"""
+    return psutil.disk_io_counters() or NO_DISK, psutil.net_io_counters() or NO_NET
+
+
 def snapshot(interval=1.0):
-    d0, n0 = psutil.disk_io_counters(), psutil.net_io_counters()
+    d0, n0 = _counters()
     cpu = psutil.cpu_percent(interval=interval)          # blocks for `interval`, giving rates below
-    d1, n1 = psutil.disk_io_counters(), psutil.net_io_counters()
+    d1, n1 = _counters()
     vm = psutil.virtual_memory()
     mb = 1024 * 1024
     return {
@@ -61,5 +71,6 @@ def top_processes(n=5):
     for p in psutil.process_iter(["cpu_percent"]):     # first reading; cpu_percent needs two
         pass
     time.sleep(0.5)
-    procs = [p.info for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"])]
+    procs = [p.info for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"])
+             if p.info["name"] != "System Idle Process"]                          # Windows counts the unused CPU as a program
     return sorted(procs, key=lambda x: (x["cpu_percent"] or 0) + (x["memory_percent"] or 0), reverse=True)[:n]

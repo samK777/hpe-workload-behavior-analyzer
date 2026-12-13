@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { ApiError, askLive, call } from '../api/client';
 import type { AskAction, AskAnswer, Fix, Job, Step } from '../api/types';
 import { cap, label, num, pct } from './format';
+import { again, canRetry, explain, LANGUAGES, pause, reasonOf } from './problems';
 
 export interface Message {
   id: number;
@@ -80,16 +81,29 @@ export const watchBox = (box: string | null) => box !== chat.box && set({ box, m
 export async function ask(text: string) {
   if (chat.busy || !text.trim()) return;
   add({ from: 'you', text: text.trim() });
+  await find(text.trim());
+}
+
+/** A question changes nothing, so after a passing problem it is simply asked again. */
+async function find(text: string) {
   start();
   try {
-    const answer = await askLive(text.trim(), show);
+    const answer = await again(() => askLive(text, show), [1500, 4000], canRetry, waiting);
     language = answer.language;
     reply({ text: answer.answer, answer, actions: answer.actions });
   } catch (e) {
-    reply({ tone: 'warn', text: (e as Error).message });
+    sorry(e, { kind: 'ask', label: '', method: 'POST', path: '/ask/live', body: { text } });
   } finally {
     set({ busy: false, steps: [] });
   }
+}
+
+const waiting = (n: number, of: number) => begin(say('again', { n: String(n), of: String(of) }));
+
+/** What went wrong in simple words, with a button to try again when that can help. */
+function sorry(e: unknown, action?: AskAction, more: AskAction[] = []) {
+  if (!(e instanceof ApiError)) console.error(e);
+  reply({ tone: 'warn', text: explain(e, language), actions: [...(action && canRetry(e) ? [retryButton(action)] : []), ...more] });
 }
 
 /** What is said after a button is pressed: English, Hindi and Hinglish, like the answers of the backend. */
@@ -112,7 +126,20 @@ const SAY = {
     'Maine kuch nahi badla. Kisi fix ke safal hone ka andaaza 80% se zyada nahi hai, isliye faisla aapka hai. Aap mujhe sabse achha wala try karne de sakte hain. Fayda nahi hua to sab pehle jaisa kar dunga.',
   ],
   calm: ['The test is calm right now, so there is nothing to fix. If you just started it, wait a few seconds and try again.', 'टेस्ट अभी शांत है, इसलिए ठीक करने के लिए कुछ नहीं है। अभी शुरू किया है तो कुछ सेकंड रुककर फिर कोशिश कीजिए।', 'Test abhi calm hai, isliye theek karne ke liye kuch nahi hai. Abhi shuru kiya hai to kuch second rukkar phir try kijiye.'],
-  failed: ['The fix could not run: {why}', 'फिक्स नहीं चल सका: {why}', 'Fix nahi chal saka: {why}'],
+  failed: ['The fix did not finish. {why}.', 'फिक्स पूरा नहीं हुआ। {why}.', 'Fix poora nahi hua. {why}.'],
+  stillStarting: ['Still starting. The first time, the test box has to be prepared, which can take a few minutes', 'अभी शुरू हो रहा है। पहली बार टेस्ट बॉक्स तैयार करने में कुछ मिनट लगते हैं', 'Abhi shuru ho raha hai. Pehli baar test box taiyaar karne mein kuch minute lagte hain'],
+  again: ['That did not work. Trying again ({n} of {of})', 'यह नहीं हुआ। फिर कोशिश कर रहा हूँ ({of} में से {n})', 'Yeh nahi hua. Phir try kar raha hoon ({of} mein se {n})'],
+  dockerWait: ['Docker is not ready yet. Trying again ({n} of {of})', 'Docker अभी तैयार नहीं है। फिर कोशिश कर रहा हूँ ({of} में से {n})', 'Docker abhi ready nahi hai. Phir try kar raha hoon ({of} mein se {n})'],
+  reconnect: ['Lost contact. Connecting again', 'संपर्क टूट गया। फिर जोड़ रहा हूँ', 'Contact toot gaya. Phir se jod raha hoon'],
+  reconnected: ['Connected again', 'फिर जुड़ गया', 'Phir se jud gaya'],
+  lostFix: ['I lost contact while the fix was running, so I do not know how it ended. Check that the program is still open, then stop the test, or look at its stress in the chart.', 'फिक्स के बीच में संपर्क टूट गया, इसलिए मुझे नहीं पता कि नतीजा क्या रहा। देखिए कि प्रोग्राम खुला है, फिर टेस्ट रोकिए या चार्ट में उसका स्ट्रेस देखिए।', 'Fix ke beech mein contact toot gaya, isliye mujhe nahi pata ki result kya raha. Dekhiye ki program khula hai, phir test rokiye ya chart mein uska stress dekhiye.'],
+  restarted: ['The program was restarted while the fix was running, so its result is lost. The new limits may still be on the test. Stop the test and start a new one.', 'फिक्स के बीच में प्रोग्राम फिर से शुरू हुआ, इसलिए नतीजा नहीं मिला। टेस्ट पर नई सीमाएँ अब भी लगी हो सकती हैं। उसे रोककर नया शुरू कीजिए।', 'Fix ke beech mein program phir se start hua, isliye result nahi mila. Test par nayi limits ab bhi lagi ho sakti hain. Use rokkar naya start kijiye.'],
+  gaveUp: ['I stopped the fix and put the old settings back. The reason: {why}.', 'मैंने फिक्स रोककर पुरानी सेटिंग वापस ला दी है। कारण: {why}.', 'Maine fix rokkar purani settings wapas la di hain. Reason: {why}.'],
+  crashed: ['The test stopped by itself during the fix, so there is nothing left to fix. You can start a new one.', 'फिक्स के दौरान टेस्ट अपने आप बंद हो गया, इसलिए ठीक करने को कुछ नहीं बचा। आप नया शुरू कर सकते हैं।', 'Fix ke dauraan test apne aap band ho gaya, isliye theek karne ko kuch nahi bacha. Aap naya start kar sakte hain.'],
+  notUndone: ['The fix did not finish, and I could not put the old settings back. The reason: {why}. When that is solved, press Undo the fix, or stop the test.', 'फिक्स पूरा नहीं हुआ और पुरानी सेटिंग भी वापस नहीं आ सकी। कारण: {why}. यह ठीक होने पर "फिक्स वापस लें" दबाइए या टेस्ट रोकिए।', 'Fix poora nahi hua aur purani settings bhi wapas nahi aa saki. Reason: {why}. Yeh theek hone par "Fix wapas lein" dabaiye ya test rokiye.'],
+  partly: ['Not every old setting could be put back. Stop the test to remove what is left. Your own programs are not affected.', 'हर पुरानी सेटिंग वापस नहीं आ सकी। जो बचा है उसे हटाने के लिए टेस्ट रोकिए। आपके अपने प्रोग्राम पर कोई असर नहीं है।', 'Har purani setting wapas nahi aa saki. Jo bacha hai use hatane ke liye test rokiye. Aapke apne programs par koi asar nahi hai.'],
+  gone: ['That test is already gone, so there is nothing to undo.', 'वह टेस्ट पहले ही हट चुका है, इसलिए वापस लेने को कुछ नहीं है।', 'Wo test pehle hi hat chuka hai, isliye wapas lene ko kuch nahi hai.'],
+  bAgain: ['Try again', 'फिर कोशिश करें', 'Phir try karein'],
   practice: ['This was a practice run, so nothing was changed. To allow real fixes on test boxes, set AUTO_APPLY=true and start again.', 'यह सिर्फ़ अभ्यास था, कुछ बदला नहीं गया। असली फिक्स के लिए AUTO_APPLY=true करके फिर शुरू कीजिए।', 'Yeh sirf practice thi, kuch badla nahi gaya. Asli fix ke liye AUTO_APPLY=true karke phir shuru kijiye.'],
   worked: ['It worked. The stress fell from {before} to {after} in {s} seconds. Below 0.30 is healthy.', 'काम हो गया। स्ट्रेस {s} सेकंड में {before} से गिरकर {after} हो गया। 0.30 से नीचे ठीक माना जाता है।', 'Kaam ho gaya. Stress {s} second mein {before} se girkar {after} ho gaya. 0.30 se neeche theek maana jaata hai.'],
   noHelp: ['It did not help enough: the stress was {before} before and {after} after. I put the old settings back.', 'इससे ज़्यादा फ़ायदा नहीं हुआ: स्ट्रेस पहले {before} था और बाद में {after}। मैंने पुरानी सेटिंग वापस ला दी है।', 'Isse zyada fayda nahi hua: stress pehle {before} tha aur baad mein {after}. Maine purani settings wapas la di hain.'],
@@ -129,36 +156,78 @@ export const stepsLine = (m: Message) => say('steps', { n: String(m.steps?.lengt
 
 let language = 'English';
 function say(key: keyof typeof SAY, values: Record<string, string> = {}): string {
-  const text = SAY[key][Math.max(0, ['English', 'Hindi', 'Hinglish'].indexOf(language))];
-  return Object.entries(values).reduce((t, [k, v]) => t.replace(`{${k}}`, v), text);
+  const text = SAY[key][Math.max(0, LANGUAGES.indexOf(language))];
+  return Object.entries(values).reduce((t, [k, v]) => t.replace(`{${k}}`, () => v), text);
 }
 
 const fixButton = (container: string): AskAction => ({ kind: 'fix', label: say('bFix'), method: 'POST', path: '/fix/apply', body: { container } });
 const stopButton = (container: string): AskAction => ({ kind: 'stop', label: say('bStop'), method: 'DELETE', path: `/workloads/${container}`, body: null });
 
-const WAIT = { start: 'starting', fix: 'fixing', undo: 'undoing', stop: 'stopping' } as const;
+const retryButton = (action: AskAction): AskAction => ({ ...action, label: say('bAgain') });
+const undoButton = (fix_id: string): AskAction => ({ kind: 'undo', label: say('bUndo'), method: 'POST', path: '/fix/rollback', body: { fix_id } });
+/** A reason from the backend, ready to stand in the middle of a sentence. */
+const why = (text: unknown) => String(text || 'unknown').trim().replace(/\.$/, '');
+const anyFailed = (restored?: Record<string, string>) => Object.values(restored ?? {}).some((v) => String(v).startsWith('failed'));
+
+const WAIT = { start: 'starting', fix: 'fixing', undo: 'undoing', stop: 'stopping', ask: 'again' } as const;
 
 /** Waits for the fix; the line in the chart is drawn when the new limits are on and measuring starts. */
 async function finished(id: string): Promise<Job<Record<string, any>>> {
-  for (let marked = false; ; ) {
-    const job = await call<Job<Record<string, any>>>('GET', `/jobs/${id}`);
+  for (let marked = false, lostAt = 0; ; ) {
+    let job: Job<Record<string, any>>;
+    try {
+      job = await call<Job<Record<string, any>>>('GET', `/jobs/${id}`, undefined, 30000, true);
+    } catch (e) {
+      if (!canRetry(e)) throw e;
+      if (!lostAt) begin(say('reconnect')); // the fix itself goes on without us, so keep asking for a while
+      lostAt ||= Date.now();
+      if (Date.now() - lostAt > 60000) throw e;
+      await pause(2000);
+      continue;
+    }
+    if (lostAt) result(say('reconnected'));
+    lostAt = 0;
     if (job.status === 'done' || job.status === 'failed') return job;
     if (job.progress && !marked) {
       marked = true;
       set({ marks: [...chat.marks, { t: Date.now(), text: say('mFix') }] });
       begin(say('measuring'));
     }
-    await new Promise((ok) => setTimeout(ok, 1000));
+    await pause(1000);
   }
+}
+
+const boxes = async () => (await call<{ workloads: { container?: string }[] }>('GET', '/workloads', undefined, 30000, true)).workloads.map((w) => String(w.container));
+
+/** The connection gave up, but the backend goes on starting the test: wait until it is there. */
+async function appears(before: string[], e: unknown): Promise<Record<string, any>> {
+  for (const until = Date.now() + 300000; Date.now() < until; await pause(3000)) {
+    const container = (await boxes().catch(() => [])).find((c) => !before.includes(c));
+    if (container) return { container };
+  }
+  throw e;
 }
 
 /** Runs the button the person pressed and says in simple words what happened. */
 export async function run(action: AskAction, messageId: number) {
   if (chat.busy) return;
-  start({ messages: chat.messages.map((m) => (m.id === messageId ? { ...m, used: true } : m)) });
+  set({ messages: chat.messages.map((m) => (m.id === messageId ? { ...m, used: true } : m)) });
+  if (action.kind === 'ask') return find(String(action.body?.text));
+  start();
   begin(say(WAIT[action.kind]));
   try {
-    const r = await call<Record<string, any>>(action.method, action.path, action.body ?? undefined, 600000);
+    // with Docker off nothing was started or changed, so it is safe to press again for the person while Docker starts
+    const before = action.kind === 'start' ? await boxes().catch(() => []) : [];
+    const r = await again(
+      () => call<Record<string, any>>(action.method, action.path, action.body ?? undefined, 600000, true),
+      [4000, 6000, 8000, 10000],
+      (e) => (e as ApiError).code === 'docker_unavailable' && reasonOf(e) === 'not_running',
+      (n, of) => begin(say('dockerWait', { n: String(n), of: String(of) })),
+    ).catch((e) => {
+      if (action.kind !== 'start' || (e as ApiError).code !== 'gateway') throw e;
+      begin(say('stillStarting'));
+      return appears(before, e);
+    });
     if (action.kind === 'start') {
       watchBox(r.container);
       reply({ text: say('started'), actions: [fixButton(r.container), stopButton(r.container)] });
@@ -167,7 +236,10 @@ export async function run(action: AskAction, messageId: number) {
       reply({ tone: 'ok', text: say('stopped') });
     } else if (action.kind === 'undo') {
       const fix = r as Fix;
+      const restored = r.restored as Record<string, string> | undefined;
+      if (restored?.container) return reply({ text: say('gone') });
       set({ marks: [...chat.marks, { t: Date.now(), text: say('mUndo') }] });
+      if (anyFailed(restored)) return reply({ tone: 'warn', text: say('partly'), actions: [stopButton(fix.container)] });
       reply({ tone: 'ok', text: say('undone'), actions: [fixButton(fix.container), stopButton(fix.container)] });
     } else await fix(action, r);
   } catch (e) {
@@ -180,7 +252,7 @@ export async function run(action: AskAction, messageId: number) {
       });
     else if (err.code === 'no_problem')
       reply({ text: say('calm'), actions: [action] });
-    else reply({ tone: 'warn', text: err.message });
+    else sorry(e, action);
   } finally {
     set({ busy: false, steps: [] });
   }
@@ -196,11 +268,16 @@ async function fix(action: AskAction, started: Record<string, any>) {
   result(say('chosen', { who: SOURCES[who] ?? cap(who) }));
   begin(say('applying'));
   const applying = chat.steps.length - 1;
-  const job = await finished(started.job_id);
+  let job: Job<Record<string, any>>;
+  try {
+    job = await finished(started.job_id);
+  } catch (e) {
+    return reply({ tone: 'warn', text: say((e as ApiError).code === 'not_found' ? 'restarted' : 'lostFix'), actions: [stopButton(box)] });
+  }
   const r = job.result;
   if (r?.enforced) result(limits(Object.keys(r.enforced)), applying);
   if (r?.history?.length) result(say('stress', { path: [r.stress_before?.worst, ...r.history.map((h: { worst: number }) => h.worst)].map((v) => num(v, 2)).join(' → ') }));
-  if (job.status === 'failed' || !r) return reply({ tone: 'warn', text: say('failed', { why: job.error ?? '' }) });
+  if (job.status === 'failed' || !r) return reply({ tone: 'warn', text: say('failed', { why: why(job.error) }), actions: [retryButton(action), stopButton(box)] });
   if (r.dry_run)
     return reply({ text: say('practice'), actions: [stopButton(box)] });
   const before = num(r.stress_before?.worst, 2);
@@ -209,7 +286,11 @@ async function fix(action: AskAction, started: Record<string, any>) {
     reply({
       tone: 'ok',
       text: say('worked', { before, after, s: num(r.recovery_time_s, 0) }),
-      actions: [{ kind: 'undo', label: say('bUndo'), method: 'POST', path: '/fix/rollback', body: { fix_id: r.fix_id } }, stopButton(box)],
+      actions: [undoButton(r.fix_id), stopButton(box)],
     });
+  else if (r.rollback_error) reply({ tone: 'warn', text: say('notUndone', { why: why(r.rollback_error) }), actions: [undoButton(r.fix_id), stopButton(box)] });
+  else if (r.crashed) reply({ tone: 'warn', text: say('crashed') });
+  else if (anyFailed(r.rollback?.restored)) reply({ tone: 'warn', text: say('partly'), actions: [stopButton(box)] });
+  else if (r.problem) reply({ tone: 'warn', text: say('gaveUp', { why: why(r.problem) }), actions: [retryButton(action), stopButton(box)] });
   else reply({ tone: 'warn', text: say('noHelp', { before, after }), actions: [stopButton(box)] });
 }

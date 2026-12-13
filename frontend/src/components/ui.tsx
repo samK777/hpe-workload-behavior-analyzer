@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, CircleAlert, Inbox, Info } from 'lucide-react';
-import { ApiError } from '../api/client';
+import type { ApiError } from '../api/client';
+import { canRetry, explain } from '../lib/problems';
 
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -109,14 +110,19 @@ export function Empty({ children, icon }: { children: ReactNode; icon?: ReactNod
   );
 }
 
-export function ErrorNote({ error }: { error: unknown }) {
+/** What went wrong in plain words. `retry` adds a button when trying again can help. */
+export function ErrorNote({ error, retry }: { error: unknown; retry?: () => unknown }) {
   if (!error) return null;
-  const e = error as ApiError;
-  const collecting = e.code === 'collecting';
   return (
-    <Callout tone={collecting ? 'info' : 'warn'}>
-      {e.message ?? String(error)}
-      {e.code && !collecting && <span className="mono small"> ({e.code})</span>}
+    <Callout tone={(error as ApiError).code === 'collecting' ? 'info' : 'warn'}>
+      {explain(error)}
+      {retry && canRetry(error) && (
+        <div style={{ marginTop: 8 }}>
+          <button className="btn sm" onClick={() => void retry()}>
+            Try again
+          </button>
+        </div>
+      )}
     </Callout>
   );
 }

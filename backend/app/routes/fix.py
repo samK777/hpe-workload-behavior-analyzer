@@ -45,15 +45,16 @@ def container_stress(container: str):
 def suggestion(container: str):
     """measure one container, name its scenario and give the checked fix for it; changes nothing (takes about 10 seconds)"""
     containers.owned(container)
-    return _suggest(container)
+    return _suggest(container)[1]
 
 
 def _suggest(container):
-    samples = [containers.measure(container) for _ in range(3)]
-    worst = {r: max(s[r] for s in samples) for r in telemetry.RESOURCES}
+    samples = containers.samples(container)
+    before = containers.peak(container, seen=samples)
+    worst = {r: before[r] for r in telemetry.RESOURCES}
     scenario = safety.scenario_of(samples)
     fix = safety.fix_for(scenario, worst) if scenario else None
-    return {"container": container, "problem": scenario is not None, "stress": worst, "scenario": scenario,
+    return before, {"container": container, "problem": scenario is not None, "stress": worst, "scenario": scenario,
             "severity": fix and fix["severity"], "severity_note": "the closest of the dataset's three levels", "fix": fix}
 
 
@@ -85,13 +86,14 @@ def apply(req: FixRequest):
         raise ApiError(422, "invalid_input", "give both scenario and severity, or neither")
     if req.incident_id and store.get("incidents", req.incident_id) is None:
         raise HTTPException(404, "no such incident")
+    before = None
     if req.settings:
         settings, source = req.settings.model_dump(), "given"
     else:
         if scenario and severity:
             review = safety.review(scenario, severity)
         else:
-            s = _suggest(req.container)
+            before, s = _suggest(req.container)
             scenario, severity, review = s["scenario"], s["severity"], s["fix"]
             if scenario is None:
                 raise ApiError(409, "no_problem", "nothing is too high in this container, so there is nothing to fix", s["stress"])
@@ -105,7 +107,7 @@ def apply(req: FixRequest):
     check = safety.check_settings(settings)
     if not check["passed"]:
         raise ApiError(422, "unsafe_settings", "; ".join(check["problems"]), check)
-    job = remediation.start_fix(req.container, settings, scenario, severity, source, req.incident_id)
+    job = remediation.start_fix(req.container, settings, scenario, severity, source, req.incident_id, before)
     return {"job_id": job["id"], "poll": f"/jobs/{job['id']}", "dry_run": not config.AUTO_APPLY, "scenario": scenario, "severity": severity,
             "settings": settings, "source": source, "safety_check": check, "simulated": False}
 

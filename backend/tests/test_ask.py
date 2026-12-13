@@ -1,4 +1,5 @@
 """Typed questions: what is understood, what is answered, and that asking never changes anything."""
+import os
 import re
 
 import httpx
@@ -57,6 +58,39 @@ def test_a_problem_without_a_clear_reading_is_still_answered(monkeypatch):
     assert a["understood"]["intent"] == "problem" and a["answer"] and "CPU use" not in a["answer"]
 
 
+def programs(*rows):
+    return lambda n=5: [{"pid": pid, "name": name, "cpu_percent": cpu, "memory_percent": mem} for pid, name, cpu, mem in rows]
+
+
+def test_only_a_program_worth_closing_is_named(monkeypatch):
+    monkeypatch.setattr(assistant.diagnosis, "ready", lambda: True)
+    monkeypatch.setattr(assistant.features.sampler, "start", lambda: None)
+    found = {"problem": True, "workload_type": "bursty", "confidence": 0.37, "alarming_seconds": "8 of 10", "root_cause": None}
+    monkeypatch.setattr(assistant.diagnosis, "diagnose_live", lambda: found)
+    monkeypatch.setattr(assistant.telemetry, "stress", lambda snap: {"cpu": 0.2, "memory": 0.0, "disk": 0.0, "network": 0.0, "worst": 0.2, "worst_resource": "cpu"})
+    quiet = programs((os.getpid(), "python", 90, 3), (2, "WindowServer", 60, 2), (3, "ollama", 50, 9), (4, "node", 0.4, 1))
+    monkeypatch.setattr(assistant.telemetry, "top_processes", quiet)
+    said = ask("why is my laptop slow?")["answer"]
+    assert "not sure" in said and "Yes, something is wrong" not in said and "Closing" not in said and "nothing to close" in said
+    assert "python" not in ask("which program uses the most cpu?")["answer"]
+    assert "closing" not in ask("fix my laptop")["answer"]
+    monkeypatch.setattr(assistant.telemetry, "top_processes", programs((os.getpid(), "python", 90, 3), (5, "Chrome Helper (GPU)", 70, 2)))
+    assert "Chrome (70% CPU). Closing it may help" in ask("why is my laptop slow?")["answer"]
+    found["confidence"] = 0.9
+    assert "Yes, something is wrong" in ask("why is my laptop slow?")["answer"]
+
+
+def test_a_reading_says_from_where_it_is_too_high():
+    for text in ("how much memory is used?", "memory is not fine at which level"):
+        a = ask(text)
+        assert a["understood"]["intent"] == "readings" and "too high from about 76%" in a["answer"]
+
+
+def test_codespaces_says_whose_computer_it_is(monkeypatch):
+    monkeypatch.setattr(config, "LENT", True)
+    assert "not your own laptop" in ask("how much memory is used?")["answer"]
+
+
 def test_every_text_exists_in_three_languages_with_the_same_blanks():
     for key, three in texts.T.items():
         assert len(three) == 3 and (key == "by_qwen" or all(three)), key
@@ -112,7 +146,7 @@ def test_translator_failures_are_quiet(monkeypatch):
     def down(*a, **k):
         raise httpx.ConnectError("off")
     monkeypatch.setattr(translator, "model", lambda: "qwen2.5:7b")
-    monkeypatch.setattr(httpx, "post", down)
+    monkeypatch.setattr(translator._web, "post", down)
     assert translator.read("hola") is None and translator.write("Hi", "Spanish") is None and translator.explain("x") is None
     monkeypatch.setattr(config, "TRANSLATOR", "off")
     assert translator._find()[0] is None

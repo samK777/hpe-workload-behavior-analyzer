@@ -30,7 +30,9 @@ BACKEND, FRONTEND = ROOT / "backend", ROOT / "frontend"
 VENV = BACKEND / ".venv"
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 PYTHON = VENV / ("Scripts/python.exe" if WINDOWS else "bin/python")
+RESTARTS = 3                                  # times in a row the service is started again when it stops by itself
 STAMPS = VENV / "start.json"                  # what was installed, trained and built last time
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # a proxy set for the internet cannot reach this computer
 OLLAMA = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 
 
@@ -42,9 +44,15 @@ def stop(text):
     sys.exit(f"\nCould not continue: {text}")
 
 
-def run(*cmd, cwd=ROOT, why):
-    if subprocess.run([str(c) for c in cmd], cwd=cwd).returncode:
-        stop(f"{why} failed. The reason is in the lines above.")
+def run(*cmd, cwd=ROOT, why, env=None, tries=1):
+    """tries: for downloads, which can fail once on a slow connection"""
+    for n in range(1, tries + 1):
+        if subprocess.run([str(c) for c in cmd], cwd=cwd, env=env).returncode == 0:
+            return
+        if n < tries:
+            say(f"{why} did not work. Trying again in {5 * n} seconds ({n + 1} of {tries})")
+            time.sleep(5 * n)
+    stop(f"{why} failed. The reason is in the lines above." + (" Check the internet connection and start again: it continues where it stopped." if tries > 1 else ""))
 
 
 def stamp(*paths):
@@ -58,7 +66,10 @@ def stamp(*paths):
 
 def once(name, value, there, do):
     """do() only when its inputs changed or its result is missing"""
-    done = json.loads(STAMPS.read_text()) if STAMPS.exists() else {}
+    try:
+        done = json.loads(STAMPS.read_text())
+    except (OSError, ValueError):                 # the first start, or a file cut off half way: do the work again
+        done = {}
     if done.get(name) == value and there:
         return
     do()
@@ -76,7 +87,7 @@ def install():
 
     def pip():
         say("Installing Python packages. The first time this takes a few minutes")
-        run(PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", needs, why="Installing the Python packages")
+        run(PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", needs, why="Installing the Python packages", tries=3)
     once("packages", stamp(needs), True, pip)
 
 
@@ -98,7 +109,7 @@ def npm():
         if parts >= [22, 12] or (parts and parts[0] == 20 and parts >= [20, 19]):
             return [found], os.environ.copy()
     say("Node.js 22 is not on this computer, so a private copy goes into backend/.venv")
-    run(PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "nodejs-wheel>=22.12,<25", why="Installing Node.js")
+    run(PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "nodejs-wheel>=22.12,<25", why="Installing Node.js", tries=3)
     return [str(PYTHON.parent / ("npm.exe" if WINDOWS else "npm"))], {**os.environ, "PATH": f"{PYTHON.parent}{os.pathsep}{os.environ['PATH']}"}
 
 
@@ -106,9 +117,8 @@ def build():
     def go():
         cmd, env = npm()
         say("Building the console")
-        for args in (["ci", "--no-audit", "--no-fund"], ["run", "build"]):
-            if subprocess.run(cmd + args, cwd=FRONTEND, env=env).returncode:
-                stop("Building the console failed. The reason is in the lines above.")
+        run(*cmd, "ci", "--no-audit", "--no-fund", cwd=FRONTEND, env=env, why="Installing the parts of the console", tries=3)
+        run(*cmd, "run", "build", cwd=FRONTEND, env=env, why="Building the console")
     inputs = [FRONTEND / x for x in ("src", "public", "index.html", "package-lock.json", "vite.config.ts") if (FRONTEND / x).exists()]
     once("console", stamp(*inputs), (FRONTEND / "dist/index.html").exists(), go)
 
@@ -140,7 +150,7 @@ def docker():
 
 def ollama_models():
     try:
-        with urllib.request.urlopen(f"{OLLAMA}/api/tags", timeout=2) as r:
+        with LOCAL.open(f"{OLLAMA}/api/tags", timeout=2) as r:
             return [m["name"] for m in json.load(r)["models"]]
     except (OSError, ValueError, KeyError):
         return None
@@ -178,7 +188,7 @@ def translator():
 # ------------------------------------------------------------------ the service
 def ours(port):
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/openapi.json", timeout=2) as r:
+        with LOCAL.open(f"http://127.0.0.1:{port}/openapi.json", timeout=2) as r:
             return json.load(r)["info"]["title"] == "HPE Workload Analyser"
     except (OSError, ValueError, KeyError):
         return False
@@ -196,6 +206,8 @@ def main():
     ap.add_argument("--practice", action="store_true")
     ap.add_argument("--port", type=int, default=8000)
     a = ap.parse_args()
+    if not 1 <= a.port <= 65000:
+        stop("--port must be a number from 1 to 65000")
     if sys.version_info < (3, 10):
         stop(f"Python 3.10 or newer is needed, this is {platform.python_version()}. Get it from https://www.python.org/downloads")
 
@@ -212,24 +224,34 @@ def main():
 
     docker()
     helper = translator()
-    env = os.environ.copy()
+    env = {"PREPARE_TESTS": "true", **os.environ}
     # a fix still needs a click, and only ever touches the test containers this program started itself
     saved = (BACKEND / ".env").read_text(encoding="utf-8") if (BACKEND / ".env").exists() else ""
     if a.practice:
         env["AUTO_APPLY"] = "false"
     elif "AUTO_APPLY" not in env and not any(line.strip().startswith("AUTO_APPLY=") for line in saved.splitlines()):
         env["AUTO_APPLY"] = "true"
-    service = subprocess.Popen([str(PYTHON), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
-                               cwd=BACKEND, env=env)
+    service, opened, n = None, a.no_browser, 0
     try:
-        while not ours(port):
-            if service.poll() is not None:
-                stop("the service stopped. The reason is in the lines above.")
-            time.sleep(0.5)
-        say(f"Ready: http://localhost:{port}     (press Ctrl+C here to stop)")
-        if not a.no_browser:
-            webbrowser.open(f"http://localhost:{port}")
-        service.wait()
+        while n <= RESTARTS:
+            service = subprocess.Popen([str(PYTHON), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
+                                       cwd=BACKEND, env=env)
+            began, told = time.time(), False
+            while not ours(port):
+                if service.poll() is not None:
+                    stop("the service did not start. The reason is in the lines above. If it names a model file, delete the folder backend/models and start again.")
+                if time.time() - began > 60 and not told:
+                    told = True
+                    say("Still starting. On a slow or busy computer this can take a few minutes")
+                time.sleep(0.5)
+            say(f"Ready: http://localhost:{port}     (press Ctrl+C here to stop)")
+            if not opened:
+                opened = webbrowser.open(f"http://localhost:{port}") or True
+            service.wait()
+            n = n + 1 if time.time() - began < 600 else 1          # it ran well for a while: count from the start
+            if n <= RESTARTS:
+                say(f"The service stopped by itself. Starting it again ({n} of {RESTARTS}). The page connects again without help")
+        stop("the service keeps stopping. The reason is in the lines above.")
     except KeyboardInterrupt:
         say("Stopping")
     finally:
@@ -248,3 +270,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         sys.exit("\nStopped")
+    except OSError as e:                          # no space, no permission, a file held open by another program
+        stop(f"{e.strerror or e}{f' ({e.filename})' if e.filename else ''}. Check free disk space and that this folder may be written to, then start again.")
