@@ -1,4 +1,4 @@
-"""The teammates' parts inside the backend: same numbers as their reports, same files as they uploaded."""
+"""The team's methods inside the backend: same numbers as their reports, same files as in src/."""
 import numpy as np
 import pandas as pd
 import pytest

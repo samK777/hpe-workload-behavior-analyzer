@@ -11,7 +11,7 @@ All six people ran these shared scripts on their own machine. The seven resultin
 | `hpe_run_experiment.py` | runs the full experiment (4 runs per type, 100 s each), checks each run and merges them |
 | `hpe_run_gpu_only.py` | repeats only the GPU workload on Windows |
 | `hpe_salvage_merge.py` | rebuilds the merged file if a session is interrupted |
-| `merge_eshita_gpu_files.py` | replaces the first GPU rows from Eshita's laptop with the repeated ones |
+| `merge_gpu_reruns.py` | replaces the first GPU rows from Eshita's laptop with the repeated ones |
 | `merge_all_members_data.py` | merges the seven files; GPU stays empty on Mac rows |
 
 ```bash

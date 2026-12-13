@@ -1,4 +1,4 @@
-# Labelled fault test on a Windows laptop: one command, nothing else (about 75 minutes)
+# Labelled fault test on a Windows laptop (one command, about 75 minutes)
 
 Measures how well the anomaly detectors and the classifier really do, using known faults.
 It only records readings: no dataset, model or system setting is changed.
@@ -8,7 +8,7 @@ The test downloads up to about 840 MB for the network fault. If Windows marks th
 
 Open PowerShell, paste this, press Enter, and leave the laptop alone:
 ```
-powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/backend/eval/run_windows.ps1 | iex"
 ```
 
 What happens by itself:

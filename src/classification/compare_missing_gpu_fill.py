@@ -14,7 +14,7 @@ Everything else is held identical, so any difference in results is
 isolated to this one variable.
 
 Usage:
-  python replicate_avichal_gpu_test.py ALL_MERGED_PREPROCESSED_V3.csv
+  python compare_missing_gpu_fill.py ALL_MERGED_PREPROCESSED_V3.csv
 """
 
 import sys

@@ -1,5 +1,5 @@
 # One-command labelled fault test for Windows (about 75 minutes). Run in PowerShell:
-#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/ujjwal/backend/backend/eval/run_windows.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/backend/eval/run_windows.ps1 | iex"
 # It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder, runs the
 # test, uploads the readings, scores them with the team models and opens a results page.
 # Every network step is retried. Readings are saved as they are taken, so whatever was collected is kept and
@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"          # makes downloads much faster in Windows PowerShell 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $env:PYTHONUTF8 = "1"                             # names with accents or other scripts in the user folder are fine
-$Branch = "ujjwal/backend"
+$Branch = "main"
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
 $Work   = Join-Path $env:USERPROFILE "hpe-fault-test"
 $Desk   = [Environment]::GetFolderPath("Desktop")

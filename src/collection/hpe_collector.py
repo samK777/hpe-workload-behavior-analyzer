@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-
+"""
+Records system and process telemetry at a fixed interval with psutil, including the GPU on Windows, and writes it to CSV.
+"""
 
 import os
 import sys
@@ -28,23 +30,8 @@ IS_WINDOWS = platform.system() == "Windows"
 IS_MAC = platform.system() == "Darwin"
 IS_LINUX = platform.system() == "Linux"
 
-# ------------------------------------------------------------
-# Cross-platform default output directory.
-# On Windows this keeps the original D:\HPE\... layout if that
-# drive exists, otherwise (and on macOS/Linux) it falls back to
-# a folder under the user's home directory, which always exists
-# and is always writable.
-# ------------------------------------------------------------
-
+# default output folder: HPE/workload-ai-agent/data/raw in the user's home (change it with --output-dir)
 def _default_output_dir():
-
-    if IS_WINDOWS:
-
-        windows_path = r"D:\HPE\workload-ai-agent\data\raw"
-
-        if os.path.exists("D:\\"):
-
-            return windows_path
 
     return os.path.join(
         os.path.expanduser("~"),

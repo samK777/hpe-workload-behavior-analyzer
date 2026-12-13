@@ -1,6 +1,6 @@
-# Feature engineering and workload classification
+# Workload classification
 
-The feature study uses a run-aware train/test split of 34,195 / 8,728 records from `ALL_MERGED_PREPROCESSED_V3.csv` (42,923 × 122). It covers 19 base telemetry variables, 34 temporal/behavioral features, and 54 scaled variants. The reports compare Random Forest pipelines and scaling/feature-selection choices.
+The [feature selection study](evidence/feature-selection-study.docx) uses a run-aware train/test split of 34,195 / 8,728 records from `ALL_MERGED_PREPROCESSED_V3.csv` (42,923 × 122). It covers 19 base telemetry variables, 34 temporal/behavioral features, and 54 scaled variants. The reports compare Random Forest pipelines and scaling/feature-selection choices.
 
 ## Feature sets
 
@@ -28,11 +28,11 @@ The near-perfect scores come from repeated runs, not from the models, so only th
 |---|---|
 | `train_classifiers_stratgroupkfold.py` | the benchmark above |
 | `train_classifiers_groupkfold.py` | the same with plain GroupKFold |
-| `diagnose_inflated_accuracy.py` | the comparison of splits |
-| `replicate_avichal_gpu_test.py` | filling missing GPU values with -999 or 0: a difference of 0.005, within noise |
+| `compare_splits.py` | the comparison of splits |
+| `compare_missing_gpu_fill.py` | filling missing GPU values with -999 or 0: a difference of 0.005, within noise |
 
 ```bash
 python src/classification/train_classifiers_stratgroupkfold.py data/processed/ALL_MERGED_PREPROCESSED_V3.csv
 ```
 
-The reports emphasize run-aware splits, excluding workload labels and run identifiers from predictors, and fitting imputers/scalers on training data only. They also report StandardScaler as the best tested scale-sensitive baseline; tree-based Random Forest does not need scaled duplicates.
+Workload labels and run identifiers are never used as inputs, and missing-value handling and scaling are learned from the training data only.

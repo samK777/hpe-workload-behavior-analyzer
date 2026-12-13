@@ -118,8 +118,8 @@ def build():
         ["Avichal, XGBoost", "about 59-62%", "about 0.57-0.62", "about 61.2%", "about 0.619"],
         ["Ujjwal, Random Forest", "56.7% ± 1.6%", "0.549 ± 0.007", "not measured", "not measured"],
     ], [1.75, 1.25, 1.3, 1.3, 1.3])
-    para("These rows cannot be ranked against each other, because each uses different folds. Avichal's figures are approximate: they "
-         "were copied from a chat table.", "NoteCustom")
+    para("These rows cannot be ranked against each other, because each uses different folds. Avichal's figures are approximate."
+         "", "NoteCustom")
 
     h2("3. All three on the same folds")
     para("The fair comparison trains every model on the same rows. It also shows why whole runs must be kept together.")
@@ -174,8 +174,8 @@ def build():
 
     story.append(Spacer(1, 8))
     para("Sources: workload_classification_lightgbm.ipynb, anomaly_detection.ipynb (Arshita) | 01_workload_classification_xgboost.py, "
-         "02_anomaly_detection.py (Avichal) | train_classifiers_stratgroupkfold.py, diagnose_inflated_accuracy.py, "
-         "anomaly_detection_iforest_copod.py, replicate_avichal_gpu_test.py (Ujjwal)", "NoteCustom")
+         "02_anomaly_detection.py (Avichal) | train_classifiers_stratgroupkfold.py, compare_splits.py, "
+         "anomaly_detection_iforest_copod.py, compare_missing_gpu_fill.py (Ujjwal)", "NoteCustom")
 
     doc.build(story)
     print("Saved: Team_Approach_Comparison.pdf")

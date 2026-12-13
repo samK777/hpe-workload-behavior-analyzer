@@ -1,12 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Tests candidate explanations for why a teammate's reported accuracy might
-be higher than the StratifiedGroupKFold results, by actually reproducing
-each candidate methodology on the SAME dataset/features/models and
-comparing. This turns "why is their result better" from a guess into a
-measured answer.
+Measures how much the way of splitting the data changes the reported accuracy, with the same dataset,
+features and models each time.
 
-Candidates tested:
+Splits compared:
   1. Leakage from a plain random split (no run_id grouping) - single
      80/20 train_test_split, stratified by class, rows shuffled freely.
   2. Leakage from a plain random K-Fold (no run_id grouping), 3-fold,
@@ -16,7 +13,7 @@ Candidates tested:
      (removes any confound from different fold sizes/composition).
 
 Usage:
-  python diagnose_inflated_accuracy.py ALL_MERGED_PREPROCESSED_V3.csv
+  python compare_splits.py ALL_MERGED_PREPROCESSED_V3.csv
 """
 
 import sys

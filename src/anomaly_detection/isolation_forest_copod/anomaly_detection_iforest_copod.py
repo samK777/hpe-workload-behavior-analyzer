@@ -12,7 +12,7 @@ Difference from Avichal's script: missing GPU values (Mac rows - no GPU
 sensor exists) are handled with a sentinel (-999) rather than fillna(0),
 consistent with the rest of this project's data-integrity approach. Both
 were tested empirically elsewhere in this project (see
-replicate_avichal_gpu_test.py) and found to make no significant difference
+compare_missing_gpu_fill.py) and found to make no significant difference
 for classification; this script re-checks that finding for anomaly
 detection specifically.
 
