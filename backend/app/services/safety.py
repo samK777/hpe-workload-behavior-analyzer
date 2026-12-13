@@ -14,7 +14,7 @@ from ..core import member3_member2_adapter as m2_rules
 
 sys.modules.setdefault("member3_member2_adapter", m2_rules)       # the Member 1 adapter imports it by this name
 from ..core import member3_member1_adapter as m1_rules            # noqa: E402
-from . import optimiser, telemetry                                # noqa: E402
+from . import learning, optimiser, telemetry                      # noqa: E402
 
 ACTIONS_CSV = config.ACTIONS_CSV
 SOURCES = {"member2": "Member 2, configuration optimiser (Ujjwal)", "member1": "Member 1, learned actions (Avichal)"}
@@ -86,7 +86,8 @@ def fix_for(scenario, stress):
     """The fix for a stress that was measured, instead of one of the dataset's 18 cases:
       1. every recommendation for this scenario that passed the rules is tried in the optimiser's simulator on the measured stress
       2. when none reaches the limit there, the optimiser itself searches for this stress (about 1 s), and Member 3's rules check the result
-    Same shape as review(), plus `tried`."""
+      3. when several are safe, the results of earlier real fixes on this computer decide (learning.py)
+    Same shape as review(), plus `tried` and `why`."""
     out = review(scenario, nearest_severity(scenario, stress))
     tried = []
     for sev in config.SEVERITIES:
@@ -102,9 +103,9 @@ def fix_for(scenario, stress):
         tried.append({**c, "source": "search", "name": "Member 2's optimiser, searching for the measured stress (Ujjwal)", "from_severity": None,
                       "predicted_success": round(p["success"], 3), "predicted": p})
         good = [tried[-1]] if c["passed"] else []
-    best = min(good, key=lambda t: t["predicted"]["score"], default=None)
+    best, why = learning.choose(scenario, good) if good else (None, None)
     return out | {"approved": best is not None, "settings": best and best["settings"], "source": best and best["source"],
-                  "predicted_success": best and best["predicted_success"], "tried": tried,
+                  "predicted_success": best and best["predicted_success"], "tried": tried, "why": why,
                   "message": f"use the settings from {best['name']}" if best else NEEDS_PERSON}
 
 

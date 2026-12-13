@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from .. import config
 from ..db import store
 from ..errors import ApiError
-from ..services import containers, diagnosis, features, telemetry
+from ..services import containers, diagnosis, features, learning, telemetry
 from ..services.watcher import watcher
 
 router = APIRouter(tags=["system"])
@@ -27,6 +27,12 @@ def options():
                          for k, lo, hi in zip(config.KNOBS, config.LO, config.HI)],
             "workload_kinds": containers.KINDS, "fix_modes": config.FIX_MODES, "problem_threshold": config.THETA,
             "workload_types": (features.meta() or {}).get("labels", []), "resources": telemetry.RESOURCES}
+
+
+@router.get("/learning")
+def learned():
+    """what real fixes taught this computer, per problem: how many worked, and how much of its work the program kept with the first and the latest ones"""
+    return {"problems": learning.summary(), "simulated": False}
 
 
 @router.get("/overview")

@@ -11,7 +11,7 @@ import time
 
 from .. import config, jobs
 from ..db import now, store
-from . import containers as c, telemetry
+from . import containers as c, learning, telemetry
 from .containers import DockerError
 from .safety import check_settings
 
@@ -123,7 +123,7 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
     fix = store.insert("fixes", {"incident_id": incident_id, "container": container, "scenario": scenario, "severity": severity,
                                  "source": source, "settings": settings, "previous": previous, "status": "applying",
                                  "stress_before": before["worst"], "simulated": False})
-    enforced, errors, history = {}, {}, []
+    enforced, errors, history, speeds = {}, {}, [], []
     after, low, missed, t0 = None, 0, 0, time.time()
     recovery, problem = None, None
     try:
@@ -142,6 +142,7 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
                     raise
                 log.warning("fix %s: measuring again after: %s", fix["id"], e)
                 continue
+            speeds.append(after["readings"])
             t = round(time.time() - t0, 1)
             history.append({"t_s": t, **{r: round(after[r], 4) for r in telemetry.RESOURCES + ["worst"]}})
             low = low + 1 if after["worst"] < config.THETA else 0
@@ -158,6 +159,8 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
     except DockerError as e:                          # Docker itself is gone: that says nothing about the container
         crashed, problem, low = False, str(e), 0
     recovered = low >= STEADY and not crashed
+    if _teaches(container, scenario, source, recovered, crashed, problem):
+        learning.record(scenario, settings, recovered, _work(before, speeds[-STEADY:]))
     result = {"applied": True, "fix_id": fix["id"], "container": container, "safety_check": check, "settings": settings,
               "enforced": enforced, "enforce_errors": errors, "skipped": skipped, "stress_before": before, "stress_after": after,
               "history": history, "recovered": recovered, "crashed": crashed, "recovery_time_s": recovery if recovered else None,
@@ -174,6 +177,29 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
             done["status"] = "kept"
         store.update("fixes", fix["id"], done)
     return result
+
+
+READING = {"cpu": "cpu_percent_of_vm", "memory": "memory_percent_of_vm", "disk": "disk_mbps", "network": "network_packets_per_s"}
+
+
+def _work(before, after):
+    """how much of its work the program can still do: the overloaded resource after the fix, compared with before"""
+    name = READING[before["worst_resource"]]
+    was = before["readings"][name]
+    return sum(r[name] for r in after) / len(after) / was if after and was else 0.0
+
+
+def _teaches(container, scenario, source, recovered, crashed, problem):
+    """only a measured result of a fix the app chose itself; a test that was stopped or Docker going away says nothing about the fix"""
+    if not scenario or source in (None, "given"):
+        return False
+    if crashed:
+        try:
+            c.owned(container)
+        except (KeyError, DockerError):
+            return False
+        return True
+    return recovered or not problem
 
 
 REQUESTED, UNDO = "requested", "undo requested"
