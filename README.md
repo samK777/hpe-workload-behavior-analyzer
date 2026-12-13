@@ -47,28 +47,28 @@ All six people ran the same scripts on their own Mac or Windows laptop. The merg
 The detectors use different samples and cut-offs, so their percentages show how much each one flags, not which is better. The service scores higher than the classifiers alone because it was trained on labelled fault tests and compares each laptop with its own usual level. Details are in [`docs/`](docs/) and [`backend/README.md`](backend/README.md).
 
 ## Run it
-**On your own computer** (Mac, Windows or Linux). You need Python 3.10 or newer. [Download the project](https://github.com/samK777/hpe-workload-behavior-analyzer/archive/refs/heads/main.zip) and unzip it, or clone it:
-```bash
-git clone https://github.com/samK777/hpe-workload-behavior-analyzer.git
-cd hpe-workload-behavior-analyzer
-python3 start.py
-```
-On Windows the last line is `py start.py`. The first start takes a few minutes because it installs the packages, trains the models and builds the console. After that it takes seconds. The console opens at http://localhost:8000 and watches the computer it runs on. No keys or accounts are needed.
+There are two ways. Both open the same console, and neither needs keys.
 
-**In the browser, with nothing to install.** GitHub gives every account its own free machine with everything ready, including the tests and fixes:
+| | 1. In the browser | 2. On your own computer |
+|---|---|---|
+| You need | a free GitHub account | Python 3.10 or newer |
+| It watches | a machine GitHub lends you | your own computer |
+| Tests and fixes | ready to use | need [Docker](https://www.docker.com/products/docker-desktop) open before you start |
+
+### 1. In the browser
+Press the button, then **Create codespace**. The console opens by itself when it is ready, which takes several minutes the first time.
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/samK777/hpe-workload-behavior-analyzer)
 
-The console opens by itself when it is ready. There it watches the GitHub machine, not your laptop.
+### 2. On your own computer
+[Download the project](https://github.com/samK777/hpe-workload-behavior-analyzer/archive/refs/heads/main.zip), unzip it, open a terminal in that folder and run one command:
+```bash
+python3 start.py
+```
+On Windows, type `py start.py` instead. It installs, trains, builds and opens everything at http://localhost:8000. The first start takes a few minutes, later ones take seconds. [Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model.
 
-Two free programs add more when they are installed:
-
-| Program | Adds |
-|---|---|
-| [Docker](https://www.docker.com/products/docker-desktop) | test loads and real fixes |
-| [Ollama](https://ollama.com/download) | questions in languages other than English and Hindi, through the Qwen model |
-
-**Ask in plain words.** Open *Ask in plain words* and type in English, Hindi or Hinglish:
+### Using it
+Open *Ask in plain words* and type in English, Hindi or Hinglish:
 
 | You type | What happens |
 |---|---|
@@ -78,14 +78,6 @@ Two free programs add more when they are installed:
 | "pehle jaisa kar do" | it offers to undo the fix |
 
 While it works, one line shows what it is doing, such as "Comparing the readings with normal ones". Press it to see every step and its result. Typing never changes anything by itself. A change needs a click, and fixes only touch test containers the project started. Running the parts by hand, and all settings, are in [`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend/README.md).
-
-**One person's method**, from the repository root:
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r src/requirements.txt
-.venv/bin/python src/anomaly_detection/kmeans_distance/kmeans_distance.py
-```
-Each [team page](team-submissions/) ends with the command for that person's work. Scripts write their tables to the folder you run them from.
 
 ## Find your way around
 Folders follow the stages above, and each file is stored once.
@@ -103,6 +95,18 @@ Folders follow the stages above, and each file is stored once.
 | The console | [`frontend/`](frontend/) | [`frontend/README.md`](frontend/README.md) | |
 
 The console talks to the service through [`backend/API.md`](backend/API.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
+
+<details>
+<summary>For developers: run one person's method by itself</summary>
+
+From the repository root:
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r src/requirements.txt
+.venv/bin/python src/anomaly_detection/kmeans_distance/kmeans_distance.py
+```
+Each [team page](team-submissions/) ends with the command for that person's work. Scripts write their tables to the folder you run them from.
+</details>
 
 ## Team
 Everyone collected data, and the preprocessing is joint work. From there each person added their own part.
