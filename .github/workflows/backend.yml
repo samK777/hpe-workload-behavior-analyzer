@@ -14,8 +14,13 @@ jobs:
   test:
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]      # Linux also runs the real Docker fixes
+      matrix:                            # Linux also runs the real Docker fixes, in groups side by side. Every test is in exactly one group
+        include:
+          - { os: ubuntu-latest, group: "cpu and disk fixes", tests: "one_click and (cpu or bursty or disk)" }
+          - { os: ubuntu-latest, group: "other fixes", tests: "one_click and not (cpu or bursty or disk)" }
+          - { os: ubuntu-latest, group: "everything else", tests: "not one_click" }
+          - { os: windows-latest, group: "all", tests: "" }
+    name: test (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -26,5 +31,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: python -m pip install -r requirements.txt
+      - name: Reuse the trained models when the data and the training code are the same
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: backend/models
+          key: models-${{ runner.os }}-${{ hashFiles('backend/train_models.py', 'backend/requirements.txt', 'backend/data/**', 'backend/app/config.py', 'backend/app/core/**', 'backend/app/services/features.py', 'backend/app/services/language.py', 'backend/app/services/root_cause.py', 'backend/app/services/team_detectors.py', 'backend/app/services/windows_model.py', 'src/**', 'data/processed/**') }}
       - run: python train_models.py
-      - run: python -m pytest -q -rs
+        if: steps.models.outputs.cache-hit != 'true'
+      - run: python -m pytest -q -rs --durations=8 -k "${{ matrix.tests }}"
