@@ -5,6 +5,7 @@ It is a React + TypeScript single-page app that talks to the FastAPI service in 
 [`backend/API.md`](../backend/API.md).
 
 ## Run it
+`python3 start.py` in the folder above installs, builds and starts everything at http://localhost:8000. To work on the console itself, use two terminals:
 
 ```bash
 # 1. backend (see backend/README.md)
@@ -34,7 +35,7 @@ GitHub Pages, an S3 bucket, nginx, or opened from disk.
 ### Settings
 | Variable | Default | Meaning |
 |---|---|---|
-| `VITE_API_URL` | `http://localhost:8000` | backend address; can also be changed at runtime from the gear icon (kept in the browser) |
+| `VITE_API_URL` | the page's own address; `http://localhost:8000` with `npm run dev` | backend address; can also be changed at runtime from the gear icon (kept in the browser) |
 | `VITE_DEMO` | `false` | `true` starts in demo mode |
 
 ## Screens
@@ -42,6 +43,7 @@ GitHub Pages, an S3 bucket, nginx, or opened from disk.
 | Route | Screen | Backend calls |
 |---|---|---|
 | `/` | Overview: diagnosis banner, stress per resource, 5-minute chart, agent status, recent incidents and fixes | `/overview` (5 s), `/telemetry/history` (2 s), `/options` |
+| `/ask` | Questions in plain words (English, Hindi, Hinglish), a live line of what is being done, buttons to start a test, fix it and undo it, and the live stress of the test and of this computer | `POST /ask/live`, `/ask/status`, `/workloads/{id}/stress`, and the button's own call |
 | `/telemetry` | Live charts for CPU, memory, disk and network, busiest programs | `/telemetry/history`, `/telemetry/latest?processes=true` |
 | `/diagnosis` | Summary, root-cause signals against the usual level, workload classifier, every member's detector on the same reading | `/diagnose` (5 s) |
 | `/incidents` | Incident log with detail drawer, auto-watch start/stop/check, report a problem | `/incidents`, `/incidents/{id}`, `/watch*`, `POST /incidents` |
@@ -63,7 +65,7 @@ labels are unsupervised and root-cause outputs are leads, not proof. The UI keep
 ## Demo mode
 If the backend can't be reached, read-only pages switch to responses recorded from the real backend on 13 Dec 2026
 (`src/demo/`), including a CPU-saturation incident and a finished optimiser search. A banner says so, and actions
-(fixes, workloads, searches) are turned off. **Connect to backend** in the banner tries again.
+(fixes, workloads, searches) are turned off. The console looks for the backend every 5 seconds and switches back by itself; **Connect to backend** in the banner tries at once.
 
 ## Code layout
 ```
@@ -74,7 +76,7 @@ src/
   api/demo.ts       demo-mode router over src/demo/*.json
   components/       Layout (sidebar, top bar, banner), charts, shared UI, settings drawer
   pages/            one file per screen, loaded on demand
-  lib/              formatting and chart series
+  lib/              formatting, chart series and the conversation of the Ask page
   styles/app.css    design tokens (light and dark) and components
   data/             V3.3 tables as JSON (built by scripts/build_research_data.py)
 ```

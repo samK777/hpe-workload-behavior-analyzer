@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from app import config                                   # noqa: E402
 from app.core import preprocess as pp                    # noqa: E402
 from app.services.features import history                # noqa: E402
-from app.services import root_cause, team_detectors, windows_model   # noqa: E402
+from app.services import language, root_cause, team_detectors, windows_model   # noqa: E402
 from app.core import gmm_anomaly_detection as gmm_av     # noqa: E402  Avichal's script, unchanged
 
 OUT = Path(__file__).parent / "models"
@@ -123,6 +123,13 @@ def train_windows():
                            "note": "per second, each laptop scored by a model trained on the others"}}
 
 
+def train_language():
+    model, scores = language.train()
+    joblib.dump(model, OUT / language.FILE, compress=3)
+    print("language model:", scores)
+    return scores
+
+
 def main():
     t0 = time.time()
     df = pd.read_csv(config.V3_CSV, low_memory=False)
@@ -184,6 +191,7 @@ def main():
 
     gmm_meta = train_gmm(df, live)
     win_meta = train_windows()
+    language_meta = train_language()
 
     meta = {
         "created_at": datetime.now(timezone.utc).isoformat(), "seconds": round(time.time() - t0, 1),
@@ -195,7 +203,7 @@ def main():
         "random_forest": {"params": {"n_estimators": 300, "class_weight": "balanced", "random_state": 42},
                           "cv_groupkfold3": cv, "trained_on": "all rows, live features",
                           "source": "train_classifiers_groupkfold.py (Ujjwal)"},
-        "gmm": gmm_meta, "windows_model": win_meta,
+        "gmm": gmm_meta, "windows_model": win_meta, "language": language_meta,
         "normal_levels": {mc: root_cause.levels(g) for mc, g in df[df["workload_type"] == "normal"].groupby("machine")},
         "team_detectors": {k: {"name": team_detectors.OWNERS[k], "dataset_flagged": r} for k, r in rates.items()},
         "random_forest_history": {"window": HISTORY_S, "min_samples_leaf": HISTORY_LEAF, "cv_groupkfold3": cv["history"],

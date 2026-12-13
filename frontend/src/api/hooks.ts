@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { call, connection } from './client';
 import type {
+  AskStatus,
   CheckedPlan,
   Diagnosis,
   Fix,
@@ -85,10 +86,13 @@ export function useJob<R>(id: string | null) {
   });
 }
 
-function useAction<B, R>(method: string, path: (b: B) => string, invalidate: string[], bodyOf?: (b: B) => unknown) {
+/** The first test workload builds its Docker image, which can take minutes. */
+export const SLOW = 600000;
+
+function useAction<B, R>(method: string, path: (b: B) => string, invalidate: string[], bodyOf?: (b: B) => unknown, timeoutMs?: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: B) => call<R>(method, path(b), bodyOf ? bodyOf(b) : undefined),
+    mutationFn: (b: B) => call<R>(method, path(b), bodyOf ? bodyOf(b) : undefined, timeoutMs),
     onSuccess: () => invalidate.forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
   });
 }
@@ -100,7 +104,7 @@ export const useWatchAction = () =>
 export const useReportIncident = () =>
   useAction<{ text: string; source: 'chat' | 'manual' }, Incident>('POST', () => '/incidents', ['incidents', 'overview'], (b) => b);
 export const useStartWorkload = () =>
-  useAction<{ kind: string; intensity: string; memory_mb?: number }, Workload>('POST', () => '/workloads', ['workloads'], (b) => b);
+  useAction<{ kind: string; intensity: string; memory_mb?: number }, Workload>('POST', () => '/workloads', ['workloads'], (b) => b, SLOW);
 export const useStopWorkload = () => useAction<string, unknown>('DELETE', (c) => `/workloads/${c}`, ['workloads']);
 export const useApplyFix = () =>
   useAction<Record<string, unknown>, { job_id: string; dry_run: boolean; settings: unknown; source: string; scenario: string; severity: string }>(
@@ -108,6 +112,7 @@ export const useApplyFix = () =>
     () => '/fix/apply',
     ['fixes'],
     (b) => b,
+    120000,
   );
 export const useRollback = () =>
   useAction<string | undefined, Fix>('POST', () => '/fix/rollback', ['fixes', 'overview'], (id) => (id ? { fix_id: id } : undefined));
@@ -118,6 +123,8 @@ export const useOptimise = () =>
     ['jobs'],
     (b) => b,
   );
+
+export const useAskStatus = () => useQuery({ queryKey: ['ask-status'], queryFn: get<AskStatus>('/ask/status'), refetchInterval: 30000 });
 
 export function useDemoMode() {
   const [demo, setDemo] = useState(connection.demo);

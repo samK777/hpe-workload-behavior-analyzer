@@ -60,3 +60,12 @@ WATCH_CONFIRM = int(_env("WATCH_CONFIRM", "3"))
 # a frontend on this machine works on any port without setup; add other addresses in CORS_ORIGINS, separated by commas
 CORS_ORIGINS = [o.strip().rstrip("/") for o in _env("CORS_ORIGINS", "").split(",") if o.strip()]
 CORS_LOCAL = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
+
+# the translator: a free language model on this computer (Ollama). It only handles wording: other languages, unclear sentences and
+# simple explanations. It never diagnoses, never picks a fix and cannot start anything. Everything works without it
+TRANSLATOR = _env("TRANSLATOR", "ollama").strip().lower()          # ollama or off
+OLLAMA_URL = _env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+TRANSLATOR_MODEL = _env("TRANSLATOR_MODEL", "")                    # empty = the best Qwen that is installed
+
+# the built console (frontend/dist), served at / so one address is enough
+CONSOLE_DIR = Path(_env("CONSOLE_DIR", str(BACKEND_DIR.parent / "frontend/dist")))

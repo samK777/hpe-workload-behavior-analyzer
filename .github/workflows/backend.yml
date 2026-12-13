@@ -1,10 +1,13 @@
 name: Backend tests
 on:
   pull_request:
-    paths: ["backend/**", "src/**", "data/processed/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "src/**", "data/processed/**", ".github/workflows/backend.yml", "!**/*.md"]
   push:
     branches: [main]
-    paths: ["backend/**", "src/**", "data/processed/**"]
+    paths: ["backend/**", "src/**", "data/processed/**", "!**/*.md"]
+concurrency:                             # a newer commit stops the checks of the older one
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

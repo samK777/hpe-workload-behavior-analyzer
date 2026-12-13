@@ -5,6 +5,7 @@ import { Skeleton } from './components/ui';
 import Overview from './pages/Overview';
 
 // Pages other than the home screen load on demand, so the first screen is quick.
+const Ask = lazy(() => import('./pages/Ask'));
 const Telemetry = lazy(() => import('./pages/Telemetry'));
 const Diagnosis = lazy(() => import('./pages/Diagnosis'));
 const Incidents = lazy(() => import('./pages/Incidents'));
@@ -31,6 +32,7 @@ export function App() {
           <Route index element={<Overview />} />
           {(
             [
+              ['ask', Ask],
               ['telemetry', Telemetry],
               ['diagnosis', Diagnosis],
               ['incidents', Incidents],

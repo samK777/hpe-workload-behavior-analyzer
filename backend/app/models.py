@@ -64,3 +64,8 @@ class IncidentRequest(Request):
     text: Optional[str] = Field(None, max_length=2000)
     scenario: Optional[Scenario] = None
     severity: Optional[Severity] = None
+
+
+class AskRequest(Request):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, json_schema_extra={"example": {"text": "why is my laptop slow?"}})
+    text: str = Field(min_length=1, max_length=500)

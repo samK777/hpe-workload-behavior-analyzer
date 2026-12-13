@@ -67,6 +67,8 @@ export function demoResponse(method: string, rawPath: string): unknown {
       return fixStatus;
     case '/incidents':
       return incidents;
+    case '/ask/status':
+      return { translator: { available: false, model: null, note: 'demo data' }, examples: ['Why is my laptop slow?', 'What is using my memory?', 'What does stress mean?'] };
     case '/fixes':
       return { fixes: [] };
     case '/workloads':

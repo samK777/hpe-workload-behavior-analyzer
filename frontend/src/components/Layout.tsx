@@ -9,8 +9,8 @@ import {
   Gauge,
   LayoutDashboard,
   Menu,
+  MessageCircleQuestion,
   Moon,
-  Search,
   Settings as SettingsIcon,
   ShieldCheck,
   Siren,
@@ -28,6 +28,7 @@ const NAV = [
     group: 'Monitor',
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
+      { to: '/ask', label: 'Ask in plain words', icon: MessageCircleQuestion },
       { to: '/telemetry', label: 'Live telemetry', icon: Activity },
       { to: '/diagnosis', label: 'Diagnosis & root cause', icon: Stethoscope },
       { to: '/incidents', label: 'Incidents', icon: Siren, badge: true },
@@ -54,6 +55,7 @@ const DEMO_BUILD = import.meta.env.VITE_DEMO === 'true';
 
 const TITLES: Record<string, [string, string]> = {
   '/': ['Monitor', 'Overview'],
+  '/ask': ['Monitor', 'Ask in plain words'],
   '/telemetry': ['Monitor', 'Live telemetry'],
   '/diagnosis': ['Monitor', 'Diagnosis & root cause'],
   '/incidents': ['Monitor', 'Incidents'],
@@ -170,9 +172,6 @@ export function Layout() {
                 </Badge>
               )}
             </span>
-            <button className="btn icon ghost" aria-label="Search (coming soon)" title="Search (coming soon)" disabled>
-              <Search size={17} />
-            </button>
             <button
               className="btn icon ghost"
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}

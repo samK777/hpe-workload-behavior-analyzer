@@ -92,7 +92,7 @@ def models():
     if m is None:
         raise ApiError(503, "models_missing", "models not trained yet: run train_models.py")
     keep = ["created_at", "dataset_md5", "rows", "runs", "labels", "not_live", "random_forest", "random_forest_history", "anomaly",
-            "isolation_forest_normal", "windows_model", "team_detectors", "versions"]
+            "isolation_forest_normal", "windows_model", "team_detectors", "language", "versions"]
     return {k: m[k] for k in keep if k in m} | {"gmm": {k: v for k, v in m.get("gmm", {}).items() if k != "features"},
                                                 "n_features_live": len(m["features_live"])}
 

@@ -1,0 +1,274 @@
+"""Answers a typed question in simple language.
+
+  sentence -> services/language.py (our own model) says what is wanted -> the project's models and measurements give the facts ->
+  a short answer (services/texts.py), the facts behind it, and buttons for what can be done next
+
+Answering never changes anything: whatever would change something is returned as a button that calls one of the normal endpoints,
+so a misunderstood sentence cannot start, fix or stop anything. English, Hindi and Hinglish need nothing else.
+services/translator.py (Qwen) adds other languages and explains words we have no text for."""
+import re
+from contextlib import contextmanager
+
+from .. import config
+from ..db import store
+from ..errors import ApiError
+from . import containers, diagnosis, features, language, telemetry, texts, translator
+
+PARTS = telemetry.RESOURCES
+
+
+def button(kind, label, method, path, body=None):
+    return {"kind": kind, "label": label, "method": method, "path": path, "body": body}
+
+
+def fact(label, value):
+    return {"label": label, "value": value}
+
+
+class Steps:
+    """What is being done right now, for the progress lines. Each step is reported when it starts and again when its result is known"""
+
+    def __init__(self, report=None):
+        self.done, self.report = [], report or (lambda step: None)
+
+    @contextmanager
+    def __call__(self, text):
+        step = {"n": len(self.done), "text": text, "result": None}
+        self.done.append(step)
+        self.report(dict(step))
+        yield step
+        self.report(dict(step))
+
+
+class Moment:
+    """the machine as it was when the question arrived. Read before the translator runs, because the translator itself is a heavy program"""
+
+    def __init__(self, step, say):
+        self.step = step
+        with step(say("s_read")) as s:
+            self.snap = telemetry.snapshot()
+            self.stress = telemetry.stress(self.snap)
+            s["result"] = ", ".join(f"{say(p)} {self.now(p)}" for p in PARTS)
+        with step(say("s_programs")) as s:
+            self.programs = {}                          # app -> [CPU %, memory %]; one app often runs as many processes
+            for p in telemetry.top_processes(10_000):
+                use = self.programs.setdefault(re.sub(r"( Helper.*|\.exe)$", "", p["name"] or "?"), [0.0, 0.0])
+                use[0] += p["cpu_percent"] or 0
+                use[1] += p["memory_percent"] or 0
+            if self.programs:
+                s["result"] = say("d_programs", n=len(self.programs), cpu=_name(self.busiest()[0][0], say), memory=_name(self.busiest("memory")[0][0], say))
+        self.diagnosis = self.error = None
+        with step(say("s_compare")) as s:
+            try:
+                if not diagnosis.ready():
+                    raise ApiError(503, "models_missing", "The models are not trained yet. Run train_models.py first.")
+                if not features.sampler.running:
+                    features.sampler.start()
+                d = self.diagnosis = diagnosis.diagnose_live()
+                s["result"] = say("d_compare", s=d["alarming_seconds"], found=say("yes" if d["problem"] else "no"))
+            except (features.Collecting, ApiError) as e:
+                self.error, s["result"] = e, say("d_not_yet")
+
+    def now(self, part):
+        t = self.snap
+        return {"cpu": f"{t['cpu_percent']:.0f}%", "memory": f"{t['memory_percent']:.0f}%",
+                "disk": f"{t['disk_read_mbps'] + t['disk_write_mbps']:.1f} MB/s", "network": f"{t['network_mbps']:.2f} MB/s"}[part]
+
+    def level(self, part):
+        v = self.stress[part]
+        return "calm" if v < 0.15 else "busy" if v < config.THETA else "high" if v < 0.7 else "very_high"
+
+    def busiest(self, part=None, n=1):
+        k = 1 if part == "memory" else 0
+        return sorted(((name, use[k]) for name, use in self.programs.items()), key=lambda x: -x[1])[:n]
+
+
+def _name(name, say):
+    return say("own_translator") if re.match(r"(llama-server|ollama)", name, re.I) else name
+
+
+def _running(at, say):
+    """the agent's running test containers, or None when Docker is off"""
+    with at.step(say("s_tests")) as s:
+        if not containers.docker_status()["available"]:
+            s["result"] = say("d_no_docker")
+            return None
+        run = [w for w in containers.list_workloads() if str(w.get("status", "")).lower().startswith("up")]
+        s["result"] = say("d_tests", n=len(run))
+        return run
+
+
+def _load(w, say):
+    kind = w if isinstance(w, str) else w.get("kind")
+    return say(f"load_{kind}") if f"load_{kind}" in texts.T else str(kind or "")
+
+
+def _start(kind, level, say):
+    return button("start", say("b_start", load=_load(kind, say)), "POST", "/workloads", {"kind": kind, "intensity": level})
+
+
+def _match(run, u):
+    return next((w for w in run if u["kind"] and w.get("kind") == u["kind"]), run[0])
+
+
+# every function: (what was understood, the sentence, the moment, say) -> (answer, facts, buttons)
+def problem(u, text, at, say):
+    facts = [fact(say(p), f"{at.now(p)}, {say(at.level(p))}") for p in PARTS]
+    if isinstance(at.error, features.Collecting):
+        return say("wait", s=at.error.need - at.error.have), facts, []
+    if at.error:
+        raise at.error
+    d, asked = at.diagnosis, u["resource"]
+    if not d["problem"]:
+        worst = at.stress["worst_resource"]
+        out = [say("fine")]
+        if asked:
+            out.append(say("asked", part=say(asked), now=at.now(asked), level=say(at.level(asked))))
+        if at.stress["worst"] >= config.THETA and worst != asked:
+            out.append(say("busiest_part", part=say(worst), now=at.now(worst)))
+        if at.stress["memory"] >= config.THETA and "memory" in (worst, asked) and diagnosis.this_machine() == "MAC":
+            out.append(say("mac_memory"))
+        return " ".join(out + [say("ask_again")]), facts, []
+    kind = d["workload_type"].replace("_intensive", "")
+    cause = d["root_cause"] if d["root_cause"] and d["root_cause"]["resource"] else None     # None: no reading stands out
+    if cause and kind in PARTS and cause["resource"].lower() != kind:
+        kind = "unknown"                                # the two methods disagree: say what was seen, name no reason
+    out = [say("wrong"), say(f"is_{kind}" if f"is_{kind}" in texts.T else "is_unknown")]
+    if cause:
+        x = cause["signals"][0]
+        out.append(say("sign", name=x["name"], value=f"{x['value']:g}", unit=x["unit"], usual=f"{x['usual']:g}").replace(" %", "%"))
+    part = "memory" if kind == "memory" else "cpu"
+    for name, use in at.busiest(part):
+        out.append(say("close_it", name=_name(name, say), use=f"{use:.0f}% {say(part)}"))
+    if asked and kind in PARTS and asked != kind:
+        out.append(say("points_elsewhere", asked=say(asked), found=say(kind)))
+    return " ".join(out), facts + [fact(say("how_sure"), f"{d['confidence'] * 100:.0f}%")], []
+
+
+def readings(u, text, at, say):
+    shown = [u["resource"]] if u["resource"] else PARTS
+    out = [say("now")] + [say("reading", part=say(p), now=at.now(p), level=say(at.level(p))) for p in shown]
+    if shown == ["memory"]:
+        out.append(say("gb", gb=f"{at.snap['memory_used_gb']:.1f}"))
+    return " ".join(out), [fact(say("stress_of", part=say(p)), f"{at.stress[p]:.2f}") for p in shown], []
+
+
+def programs(u, text, at, say):
+    part = "memory" if u["resource"] == "memory" else "cpu"
+    top = at.busiest(part, 3)
+    if not top:
+        return say("no_programs"), [], []
+    out = [say("top_program", name=_name(top[0][0], say), part=say(part), use=f"{top[0][1]:.0f}%")]
+    if u["resource"] in ("disk", "network"):
+        out.append(say("not_per_program", part=say(u["resource"])))
+    if part == "cpu":
+        out.append(say("one_core"))
+    return " ".join(out), [fact(_name(name, say), f"{use:.0f}% {say(part)}") for name, use in top], []
+
+
+def start_load(u, text, at, say):
+    if _running(at, say) is None:
+        return say("no_docker"), [], []
+    kind = u["kind"] or "cpu"
+    return say("can_start", load=_load(kind, say)), [], [_start(kind, u["level"] or "high", say)]
+
+
+def stop_load(u, text, at, say):
+    run = _running(at, say)
+    if not run:
+        return say("no_docker" if run is None else "none_running"), [], []
+    chosen = [_match(run, u)] if u["kind"] else run
+    return say("running", n=len(run)), [], [button("stop", say("b_stop", load=_load(w, say)), "DELETE", f"/workloads/{w['container']}") for w in chosen[:4]]
+
+
+def fix(u, text, at, say):
+    run = _running(at, say)
+    if run is None:
+        return say("no_docker"), [], []
+    if not run:
+        part = "memory" if u["resource"] == "memory" else "cpu"
+        tip = [say("would_free", name=_name(name, say), part=say(part)) for name, _ in at.busiest(part)]
+        return " ".join([say("only_mine"), *tip, say("start_first")]), [], [_start(u["kind"] or "cpu", "high", say)]
+    w = _match(run, u)
+    out = [say("can_fix", load=_load(w, say))] + ([] if config.AUTO_APPLY else [say("practice")])
+    return " ".join(out), [], [button("fix", say("b_fix", load=_load(w, say)), "POST", "/fix/apply", {"container": w["container"]})]
+
+
+def undo(u, text, at, say):
+    run = _running(at, say)
+    if run is None:
+        return say("no_docker"), [], []
+    alive = {w["container"] for w in run}
+    last = next((f for f in store.list("fixes", limit=50) if f["status"] == "kept" and f["container"] in alive), None)
+    if last is None:
+        return say("no_fix"), [], []
+    return say("can_undo"), [], [button("undo", say("b_undo"), "POST", "/fix/rollback", {"fix_id": last["id"]})]
+
+
+def history(u, text, at, say):
+    with at.step(say("s_history")):
+        problems, fixes = store.list("incidents", limit=200), store.list("fixes", limit=200)
+    if not problems and not fixes:
+        return say("no_history"), [], []
+    n = lambda rows: "200+" if len(rows) == 200 else len(rows)      # noqa: E731
+    return f"{say('history', problems=n(problems), fixes=n(fixes), worked=sum(1 for f in fixes if f.get('recovered')))} {say('see_pages')}", [], []
+
+
+def explain(u, text, at, say):
+    words = set(language.clean(text).split())
+    found = next((meaning for listed, meaning in texts.TERMS if words & set(listed.split())), None)
+    if found:
+        return found[say.number], [], []
+    said = None
+    if say.number == 0 and translator.model():
+        with at.step(say("s_word")):
+            said = translator.explain(text)
+    return f"{said} {say('by_qwen')}" if said else say("no_word"), [], []
+
+
+def simple(key):
+    return lambda u, text, at, say: (say(key), [], [])
+
+
+DO = {"problem": problem, "readings": readings, "programs": programs, "start_load": start_load, "stop_load": stop_load, "fix": fix,
+      "undo": undo, "history": history, "explain": explain, "help": simple("hello"), "other": simple("only_this")}
+
+
+def answer(text, report=None):
+    """report: called with every progress line, see Steps"""
+    step, spoken = Steps(report), language.spoken(text)
+    say = texts.speaker(spoken)
+    with step(say("s_understand")) as s:
+        u = language.understand(text)
+        s["result"] = say("d_understand", meaning=say(f"m_{u['intent']}"), sure=f"{u['confidence'] * 100:.0f}%") if spoken else None
+    at = Moment(step, say)
+    english, by, foreign = text, "our language model", spoken is None
+    if (foreign or not u["clear"]) and translator.model():
+        with step(say("s_qwen")) as s:
+            second = translator.read(text)
+            s["result"] = f"{second['language']}: {second['english']}" if second else say("d_no_qwen")
+        if second:
+            if foreign:
+                spoken, english = second["language"].strip().title(), second["english"]
+                u = language.understand(english)
+            if not u["clear"]:                         # both our readings are unsure: take the translator's
+                u |= {"intent": second["meaning"], "sure": True}
+                by = "Qwen"
+    if foreign and english == text:                    # nobody could read it
+        u["sure"] = False
+    say = texts.speaker(spoken)
+    if u["sure"]:
+        said, facts, buttons = DO[u["intent"]](u, english, at, say)
+    else:
+        said, facts, buttons = say("sorry") + (" " + say("no_language") if foreign else ""), [], []
+    local = None
+    if spoken in translator.WRITES and translator.model():
+        with step(say("s_translate", language=spoken)) as s:
+            local = translator.write(said, spoken)
+            s["result"] = say("d_translated" if local else "d_not_translated")
+    shown = spoken if local or spoken in texts.LANGUAGES else "English"
+    return {"answer": local or said, "answer_english": said if local else None, "language": shown, "facts": facts, "actions": buttons,
+            "understood": {"intent": u["intent"] if u["sure"] else None, "confidence": u["confidence"], "resource": u["resource"],
+                           "english": english if english != text else None, "by": by},
+            "examples": texts.EXAMPLES[texts.LANGUAGES.get(shown, 0)] if not u["sure"] or u["intent"] in ("help", "other") else [],
+            "steps": step.done, "translator": translator.status(), "simulated": False}

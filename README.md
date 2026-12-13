@@ -29,7 +29,7 @@ flowchart LR
 7. **Check it is safe.** Safety rules test every fix against hard limits and turn back any with less than an 80% predicted chance of recovery. Those wait for a person.
 8. **Apply and measure.** The backend sets the limits, measures again, and puts everything back if the machine does not recover.
 
-The [`backend/`](backend/) joins all of this into one service with an API that a frontend can call.
+The [`backend/`](backend/) joins all of this into one service, and the [`frontend/`](frontend/) is its console: live charts, incidents, fixes, and a page where you ask questions in plain words.
 
 ## The dataset
 All six people ran the same scripts on their own Mac or Windows laptop. The merged result, `ALL_MERGED_PREPROCESSED_V3.csv`, has 42,923 readings from 216 runs, with 122 columns. Whole runs are kept on one side of the train/test split (34,195 / 8,728), because readings from the same run are nearly identical and would make any model look better than it is. More in [`data/README.md`](data/README.md).
@@ -47,34 +47,37 @@ All six people ran the same scripts on their own Mac or Windows laptop. The merg
 The detectors use different samples and cut-offs, so their percentages show how much each one flags, not which is better. The service scores higher than the classifiers alone because it was trained on labelled fault tests and compares each laptop with its own usual level. Details are in [`docs/`](docs/) and [`backend/README.md`](backend/README.md).
 
 ## Run it
-You need Git and Python 3.10 or newer.
+There are two ways. Both open the same console, and neither needs keys.
 
-**The service** (Mac or Linux):
-```bash
-git clone https://github.com/samK777/hpe-workload-behavior-analyzer.git
-cd hpe-workload-behavior-analyzer/backend
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python train_models.py
-.venv/bin/uvicorn app.main:app --port 8000
-```
-Training is needed only once. Open http://localhost:8000/docs to try every endpoint. No keys or accounts are needed. Trying fixes also needs Docker, and they are practice runs until you set `AUTO_APPLY=true`. Windows commands and settings are in [`backend/README.md`](backend/README.md).
+| | 1. In the browser | 2. On your own computer |
+|---|---|---|
+| You need | a free GitHub account | Python 3.10 or newer |
+| It watches | a machine GitHub lends you | your own computer |
+| Tests and fixes | ready to use | need [Docker](https://www.docker.com/products/docker-desktop) open before you start |
 
-**The console** (needs Node.js 20 or newer), in a second terminal:
-```bash
-cd hpe-workload-behavior-analyzer/frontend
-npm install
-npm run dev
-```
-Open http://localhost:5173. Without the service running it shows recorded demo data. Details are in [`frontend/README.md`](frontend/README.md).
+### 1. In the browser
+Press the button, then **Create codespace**. The console opens by itself when it is ready, which takes several minutes the first time.
 
-**One person's method**, from the repository root:
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/samK777/hpe-workload-behavior-analyzer)
+
+### 2. On your own computer
+[Download the project](https://github.com/samK777/hpe-workload-behavior-analyzer/archive/refs/heads/main.zip), unzip it, open a terminal in that folder and run one command:
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r src/requirements.txt
-.venv/bin/python src/anomaly_detection/kmeans_distance/kmeans_distance.py
+python3 start.py
 ```
-Each [team page](team-submissions/) ends with the command for that person's work. Scripts write their tables to the folder you run them from.
+On Windows, type `py start.py` instead. It installs, trains, builds and opens everything at http://localhost:8000. The first start takes a few minutes, later ones take seconds. [Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model.
+
+### Using it
+Open *Ask in plain words* and type in English, Hindi or Hinglish:
+
+| You type | What happens |
+|---|---|
+| "why is my laptop slow?" | it reads the machine, says what is wrong and names the busiest program |
+| "start a cpu test" | it offers a button that starts a heavy load in a closed container |
+| "fix it" | it picks a safe fix, applies it and shows the stress drop in the live chart |
+| "pehle jaisa kar do" | it offers to undo the fix |
+
+While it works, one line shows what it is doing, such as "Comparing the readings with normal ones". Press it to see every step and its result. Typing never changes anything by itself. A change needs a click, and fixes only touch test containers the project started. Running the parts by hand, and all settings, are in [`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend/README.md).
 
 ## Find your way around
 Folders follow the stages above, and each file is stored once.
@@ -91,11 +94,19 @@ Folders follow the stages above, and each file is stored once.
 | The service | [`backend/`](backend/) | [`backend/README.md`](backend/README.md) | |
 | The console | [`frontend/`](frontend/) | [`frontend/README.md`](frontend/README.md) | |
 
-<<<<<<< ujjwal/professional-docs
-Building a frontend? Start with [`backend/API.md`](backend/API.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
-=======
-The console talks to the service through [`backend/API.md`](backend/API.md). Adding your work? See [`CONTRIBUTING.md`](CONTRIBUTING.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
->>>>>>> main
+The console talks to the service through [`backend/API.md`](backend/API.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
+
+<details>
+<summary>For developers: run one person's method by itself</summary>
+
+From the repository root:
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r src/requirements.txt
+.venv/bin/python src/anomaly_detection/kmeans_distance/kmeans_distance.py
+```
+Each [team page](team-submissions/) ends with the command for that person's work. Scripts write their tables to the folder you run them from.
+</details>
 
 ## Team
 Everyone collected data, and the preprocessing is joint work. From there each person added their own part.
@@ -114,4 +125,6 @@ Everyone collected data, and the preprocessing is joint work. From there each pe
 - **Root cause is a lead, not proof.**
 - **Optimiser results are simulated.** The backend measures real before-and-after readings, but only on test containers it starts itself. It never changes your own programs.
 - **Few laptops.** A new one may score lower than the figures above.
-- **Not finished:** there is no frontend yet, and the XGBoost and LightGBM code is not in this repository.
+- **Simple questions only.** The language model knows eleven kinds of question. It understood 91% of 131 test sentences it had not seen, all written for this project, so real users may score lower.
+- **One computer, no login.** The service listens only on the computer it runs on.
+- **Not finished:** the XGBoost and LightGBM code is not in this repository.
