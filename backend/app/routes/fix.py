@@ -16,7 +16,7 @@ Limit = Query(50, ge=1, le=500)
 # ------------------------------------------------------------------ test workloads
 @router.post("/docker/start", status_code=202, tags=["workloads"])
 def start_docker(req: DockerRequest):
-    """install Docker when it is missing (winget on Windows, Homebrew on a Mac), open it and wait until it is ready. Only after the
+    """install Docker when it is missing (WSL and winget on Windows, Homebrew on a Mac), open it and wait until it is ready. Only after the
     person agreed. The job's result says `installed` and `ready`."""
     def work(p, progress):
         out = docker_setup.set_up()

@@ -146,7 +146,7 @@ Real fixes are only made on Docker containers the agent started itself, never on
 | Endpoint | Does |
 |---|---|
 | `GET /workloads` | the agent's containers |
-| `POST /docker/start` | after the person agreed, `{"install": true}`: installs Docker when it is missing, opens it and waits. A job; its result has `installed` and `ready` |
+| `POST /docker/start` | after the person agreed, `{"install": true}`: installs Docker when it is missing (on Windows also WSL, which it needs), opens it and waits. A job; its result has `installed` and `ready`, and on Windows sometimes `restart` (restart the computer once) or `refused` (Windows did not get permission) |
 | `POST /workloads` | start one: `{"kind": "cpu", "intensity": "high"}`. Kinds: cpu, memory, disk, network, bursty, stress, normal. The very first start takes a minute or two |
 | `DELETE /workloads/{container}` | stop and remove it |
 | `GET /workloads/{container}/stress` | measured stress, 3 to 5 s |

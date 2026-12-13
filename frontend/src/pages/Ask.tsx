@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { useAskStatus, useDemoMode, useOverview, useWorkloads } from '../api/hooks';
 import { ApiError, call } from '../api/client';
 import type { Resource, Step, Stress } from '../api/types';
-import { ask, clearChat, run, stepsLine, useChat, watchBox, type Message, type Sample } from '../lib/chat';
+import { ask, busy, clearChat, laneOf, run, stepsLine, useChat, watchBox, type Lane, type Message, type Sample } from '../lib/chat';
 import { num, stressColor } from '../lib/format';
 import { explain, pause } from '../lib/problems';
 import { Badge, Bar, Callout, Card, PageHead, Provenance } from '../components/ui';
@@ -16,6 +16,7 @@ const KEEP_MS = 180000;
 
 export default function Ask() {
   const chat = useChat();
+  const asking = busy('ask', chat.works);
   const demo = useDemoMode();
   const status = useAskStatus();
   const [text, setText] = useState('');
@@ -34,7 +35,7 @@ export default function Ask() {
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' });
-  }, [chat.messages.length, chat.steps]);
+  }, [chat.messages.length, chat.works]);
 
   return (
     <>
@@ -59,7 +60,7 @@ export default function Ask() {
                 <p>I only look at this computer. Nothing changes until you press a button.</p>
                 <div className="chips">
                   {FIRST.map((x) => (
-                    <button key={x} className="chip" disabled={demo || chat.busy} onClick={() => void ask(x)}>
+                    <button key={x} className="chip" disabled={demo || asking} onClick={() => void ask(x)}>
                       {x}
                     </button>
                   ))}
@@ -67,11 +68,11 @@ export default function Ask() {
               </div>
             )}
             {chat.messages.map((m) => (
-              <Bubble key={m.id} m={m} busy={chat.busy} />
+              <Bubble key={m.id} m={m} blocked={(lane) => busy(lane, chat.works)} />
             ))}
-            {chat.busy && (
-              <Progress steps={chat.steps} running />
-            )}
+            {chat.works.map((w) => (
+              <Progress key={w.id} steps={w.steps} running />
+            ))}
             <div ref={end} />
           </div>
           {demo && (
@@ -83,6 +84,7 @@ export default function Ask() {
             className="chat-form"
             onSubmit={(e) => {
               e.preventDefault();
+              if (asking) return;
               void ask(text);
               setText('');
             }}
@@ -100,11 +102,11 @@ export default function Ask() {
               onChange={(e) => setText(e.target.value)}
               disabled={demo}
             />
-            <button className="btn primary" type="submit" disabled={demo || !text.trim() || chat.busy}>
+            <button className="btn primary" type="submit" disabled={demo || !text.trim() || asking}>
               <Send size={15} aria-hidden /> Ask
             </button>
             {chat.messages.length > 0 && (
-              <button className="btn icon ghost" type="button" aria-label="Clear the conversation" title="Clear the conversation" onClick={clearChat} disabled={chat.busy}>
+              <button className="btn icon ghost" type="button" aria-label="Clear the conversation" title="Clear the conversation" onClick={clearChat} disabled={chat.works.length > 0}>
                 <Trash2 size={16} />
               </button>
             )}
@@ -119,7 +121,7 @@ export default function Ask() {
   );
 }
 
-function Bubble({ m, busy }: { m: Message; busy: boolean }) {
+function Bubble({ m, blocked }: { m: Message; blocked: (lane: Lane) => boolean }) {
   const [english, setEnglish] = useState(false);
   const a = m.answer;
   return (
@@ -140,7 +142,7 @@ function Bubble({ m, busy }: { m: Message; busy: boolean }) {
       {!!m.actions?.length && !m.used && (
         <div className="row" style={{ marginTop: 10 }}>
           {m.actions.map((x) => (
-            <button key={x.label} className={clsx('btn sm', (x.kind === 'fix' || x.kind === 'start') && 'primary')} disabled={busy} onClick={() => void run(x, m.id)}>
+            <button key={x.label} className={clsx('btn sm', (x.kind === 'fix' || x.kind === 'start') && 'primary')} disabled={blocked(laneOf(x))} onClick={() => void run(x, m.id)}>
               {x.label}
             </button>
           ))}
@@ -149,7 +151,7 @@ function Bubble({ m, busy }: { m: Message; busy: boolean }) {
       {!!a?.examples.length && (
         <div className="chips" style={{ justifyContent: 'flex-start' }}>
           {a.examples.map((x) => (
-            <button key={x} className="chip" disabled={busy} onClick={() => void ask(x)}>
+            <button key={x} className="chip" disabled={blocked('ask')} onClick={() => void ask(x)}>
               {x}
             </button>
           ))}

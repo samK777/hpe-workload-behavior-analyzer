@@ -53,7 +53,7 @@ There are two ways. Both open the same console, and neither needs keys.
 |---|---|---|
 | You need | a free GitHub account | [Python](https://www.python.org/downloads/release/python-31210/) 3.10 to 3.13 |
 | It watches | a machine GitHub lends you | your own computer |
-| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop). If it is missing, the console offers to install it |
+| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop). If it is missing, the app installs it after you say yes |
 
 ### 1. In the browser
 Press the button, then **Create codespace**. The first time takes a few minutes, because GitHub prepares a new machine. The console then opens by itself. Open the same codespace again next time, and it starts much faster.
@@ -68,7 +68,7 @@ Press the button, then **Create codespace**. The first time takes a few minutes,
 1. Press the button to download `start.bat`.
 2. Double-click the downloaded file. If Windows blocks it, choose *More info*, then *Run anyway*.
 
-It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop.
+It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop. The first start also asks if it may install Docker, with the part of Windows that Docker needs (WSL). That happens in the background. Windows asks for permission, and may have to restart once; the app then opens by itself.
 
 **Mac or Linux**: paste this line in Terminal. It downloads the project into your home folder, sets everything up and opens the console.
 ```bash

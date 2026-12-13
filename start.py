@@ -28,6 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BACKEND, FRONTEND = ROOT / "backend", ROOT / "frontend"
 VENV = BACKEND / ".venv"
+sys.path.append(str(BACKEND / "app/services"))
+import docker_setup  # noqa: E402  (needs only Python itself)
+
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 PYTHON = VENV / ("Scripts/python.exe" if WINDOWS else "bin/python")
 RESTARTS = 3                                  # times in a row the service is started again when it stops by itself
@@ -145,11 +148,26 @@ def desktop_icon():
         say("Next time, double-click Workload Behavior Analyzer on your desktop")
 
 
-def docker():
-    sys.path.insert(0, str(BACKEND / "app/services"))
-    import docker_setup
-    if not docker_setup.installed():
-        say("Docker is not installed. Only the tests and fixes need it, and the console offers to install it when you ask for one")
+def ask_docker():
+    """the first start only, before the long part: one yes installs all that the tests and fixes need, in the background"""
+    if not sys.stdin.isatty() or docker_setup.answers() or (docker_setup.installed() and docker_setup.windows_ready()):
+        return False
+    if not docker_setup.installed() and not docker_setup.installer():
+        return False
+    say("Tests and fixes need Docker, a free program that this computer does not have yet. It is a large download (about 1 GB or more).\n"
+        "  It is installed in the background. Windows or Docker may ask for permission, and installing it means you accept its terms.\n"
+        "  Everything else works without it, and you can also do this later in the console.")
+    try:
+        return input("  Install it now? [Y/n] ").strip().lower() in ("", "y", "yes")
+    except EOFError:
+        return False
+
+
+def docker(wanted):
+    if wanted:
+        say("Docker is being installed in the background. If your computer asks for permission, choose Yes")
+    elif not docker_setup.answers() and not (docker_setup.installed() and docker_setup.windows_ready()):
+        say("Docker is not set up. Only the tests and fixes need it, and the console offers to install it when you ask for one")
     elif not docker_setup.answers():
         say("Docker is starting. Tests and fixes are ready in about a minute" if docker_setup.turn_on()
             else "Docker is installed but not running. Start it to use the tests and fixes. Everything else works.")
@@ -218,6 +236,7 @@ def main():
     if sys.version_info < (3, 10):
         stop(f"Python 3.10 or newer is needed, this is {platform.python_version()}. Get it from https://www.python.org/downloads")
 
+    wanted = not a.prepare and not PYTHON.exists() and ask_docker()
     install()
     train()
     build()
@@ -231,9 +250,9 @@ def main():
 
     if WINDOWS:
         once("icon", str(ROOT), True, desktop_icon)
-    docker()
+    docker(wanted)
     helper = translator()
-    env = {"PREPARE_TESTS": "true", **os.environ}
+    env = {"PREPARE_TESTS": "true", **os.environ, **({"SET_UP_DOCKER": "true"} if wanted else {})}
     # a fix still needs a click, and only ever touches the test containers this program started itself
     saved = (BACKEND / ".env").read_text(encoding="utf-8") if (BACKEND / ".env").exists() else ""
     if a.practice:

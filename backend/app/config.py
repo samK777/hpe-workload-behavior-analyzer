@@ -73,6 +73,8 @@ LENT = _env("CODESPACES", "") == "true"
 
 # get the test box ready right after the start, so that the first test is quick (start.py turns it on)
 PREPARE = _env("PREPARE_TESTS", "") == "true"
+# install Docker in the background after the start: start.py sets this only when the person said yes to it
+SET_UP_DOCKER = _env("SET_UP_DOCKER", "") == "true"
 
 # the built console (frontend/dist), served at / so one address is enough
 CONSOLE_DIR = Path(_env("CONSOLE_DIR", str(BACKEND_DIR.parent / "frontend/dist")))

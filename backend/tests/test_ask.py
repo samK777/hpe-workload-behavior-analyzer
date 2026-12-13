@@ -180,6 +180,7 @@ def test_without_docker_the_answer_offers_to_get_it(monkeypatch, there, command,
     monkeypatch.setattr(containers, "docker_status", lambda: {"available": False, "reason": "not_running" if there else "not_installed", "error": ""})
     monkeypatch.setattr(docker_setup, "installed", lambda: there)
     monkeypatch.setattr(docker_setup, "installer", lambda: command)
+    monkeypatch.setattr(docker_setup, "windows_ready", lambda: True)
     monkeypatch.setattr(docker_setup, "MAC", True)                       # on Linux Docker is a system service, so there it only explains
     monkeypatch.setattr(docker_setup, "set_up", lambda: pytest.fail("asking changed something"))
     for text in ("fix it", "run a cpu test", "stop the test", "undo the fix"):
@@ -189,6 +190,7 @@ def test_without_docker_the_answer_offers_to_get_it(monkeypatch, there, command,
 
 def test_docker_is_installed_opened_and_waited_for(monkeypatch):
     done, state = [], {"installed": False, "on": False}
+    monkeypatch.setattr(docker_setup, "windows_ready", lambda: True)
     monkeypatch.setattr(docker_setup, "installed", lambda: state["installed"])
     monkeypatch.setattr(docker_setup, "installer", lambda: ["the system's installer"])
     monkeypatch.setattr(docker_setup, "answers", lambda: state["on"])
@@ -202,6 +204,68 @@ def test_docker_is_installed_opened_and_waited_for(monkeypatch):
     state.update(installed=False)
     monkeypatch.setattr(docker_setup.subprocess, "run", lambda c, **k: None)                        # refused, or no internet
     assert docker_setup.set_up() == {"installed": False, "ready": False}
+
+
+@pytest.fixture
+def windows(monkeypatch):
+    """a Windows computer without the part that Docker runs on, where every step is written down instead of done"""
+    state = {"ready": False, "installed": False, "on": False, "restart": False, "allowed": True, "done": []}
+
+    def prepare():
+        state["done"].append("windows")
+        state["ready"] = state["allowed"]
+        return state["allowed"] and state["restart"]
+
+    def install(command, **k):
+        state["done"].append("docker")
+        state["installed"] = True
+    monkeypatch.setattr(docker_setup, "_restart", False)
+    monkeypatch.setattr(docker_setup, "windows_ready", lambda: state["ready"])
+    monkeypatch.setattr(docker_setup, "_prepare_windows", prepare)
+    monkeypatch.setattr(docker_setup, "installed", lambda: state["installed"])
+    monkeypatch.setattr(docker_setup, "installer", lambda: ["winget"])
+    monkeypatch.setattr(docker_setup, "answers", lambda: state["on"])
+    monkeypatch.setattr(docker_setup.subprocess, "run", install)
+    monkeypatch.setattr(docker_setup, "_open_after_restart", lambda: state["done"].append("open later"))
+    monkeypatch.setattr(docker_setup, "turn_on", lambda: state["done"].append("open") or state.update(on=True) or SimpleNamespace(poll=lambda: None))
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": False, "reason": "not_running" if state["installed"] else "not_installed", "error": ""})
+    return state
+
+
+def test_windows_gets_every_part_in_one_go(windows):
+    assert docker_setup.set_up() == {"installed": True, "ready": True} and windows["done"] == ["windows", "docker", "open"]
+
+
+def test_windows_restarts_once_after_everything_is_installed(windows):
+    windows["restart"] = True
+    for _ in range(2):                                                  # pressed again before the restart: nothing is done twice
+        assert docker_setup.set_up() == {"installed": True, "ready": False, "restart": True}
+    assert windows["done"] == ["windows", "docker", "open later", "open later"]
+    a = ask("run a cpu test")
+    assert "restart once" in a["answer"] and not a["actions"]
+
+
+def test_windows_without_permission_is_said_and_docker_is_not_opened(windows):
+    windows.update(allowed=False, installed=True)
+    assert docker_setup.set_up() == {"installed": True, "ready": False, "refused": True} and windows["done"] == ["windows"]
+    assert [b["label"] for b in ask("run a cpu test")["actions"]] == ["Install and start Docker"]
+
+
+def test_asking_while_docker_is_being_prepared(windows):
+    with docker_setup._one:
+        a = ask("run a cpu test")
+        assert "in the background" in a["answer"] and [b["kind"] for b in a["actions"]] == ["docker"]
+        assert ask("what is using my memory?")["facts"]
+
+
+def test_the_check_of_this_computer_gives_an_answer():
+    assert docker_setup.windows_ready() in (True, False) and (docker_setup.WINDOWS or docker_setup.windows_ready())
+
+
+@pytest.mark.skipif(not docker_setup.WINDOWS, reason="needs Windows")
+def test_the_windows_steps_are_valid_powershell():
+    check = "$e = $null; [void][Management.Automation.Language.Parser]::ParseInput($env:STEPS, [ref]$null, [ref]$e); exit $e.Count"
+    assert docker_setup.subprocess.run(["powershell", "-NoProfile", "-Command", check], env={**os.environ, "STEPS": docker_setup.ADD_WSL}).returncode == 0
 
 
 def test_docker_is_never_installed_without_a_yes(monkeypatch):

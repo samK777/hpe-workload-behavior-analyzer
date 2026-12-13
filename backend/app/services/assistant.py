@@ -124,9 +124,14 @@ def _running(at, say):
 
 def _no_docker(at, say):
     """says what is missing, with a button that does it"""
-    missing = at.docker_reason == "not_installed" and not docker_setup.installed()
-    if missing and not docker_setup.installer():
+    if docker_setup.needs_restart():
+        return say("restart_first"), [], []
+    if docker_setup.busy():
+        return say("docker_coming"), [], [button("docker", say("b_when_ready"), "POST", "/docker/start", {"install": True})]
+    absent = at.docker_reason == "not_installed" and not docker_setup.installed()
+    if absent and not docker_setup.installer():
         return say("get_docker", page=docker_setup.PAGE), [], []
+    missing = absent or not docker_setup.windows_ready()
     can_open = docker_setup.WINDOWS or docker_setup.MAC
     if not missing and not (can_open and at.docker_reason in ("not_running", "not_installed")):
         return containers.WHY.get(at.docker_reason) or say("no_docker"), [], []

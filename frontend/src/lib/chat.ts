@@ -23,18 +23,28 @@ export interface Sample {
   stress: number;
 }
 
+/** One thing at a time in each lane: a question, a change to the test boxes, getting Docker ready. The lanes do not wait for each other. */
+export type Lane = 'ask' | 'tests' | 'docker';
+export const laneOf = (a: AskAction): Lane => (a.kind === 'ask' || a.kind === 'docker' ? a.kind : 'tests');
+
+interface Work {
+  id: number;
+  lane: Lane;
+  /** progress lines so far */
+  steps: Step[];
+}
+
 interface Chat {
   messages: Message[];
-  busy: boolean;
-  /** progress lines of the work going on now */
-  steps: Step[];
+  /** what is going on now */
+  works: Work[];
   /** the test container whose stress is shown live */
   box: string | null;
   /** when a fix or undo was applied, for the line in the chart */
   marks: { t: number; text: string }[];
 }
 
-let chat: Chat = { messages: [], busy: false, steps: [], box: null, marks: [] };
+let chat: Chat = { messages: [], works: [], box: null, marks: [] };
 let next = 1;
 const listeners = new Set<() => void>();
 
@@ -47,23 +57,28 @@ function add(m: Omit<Message, 'id'>) {
   set({ messages: [...chat.messages, { ...m, id: next++ }] });
 }
 
-/** An answer, together with the progress lines that led to it. */
-function reply(m: Omit<Message, 'id' | 'from'>) {
-  add({ ...m, from: 'agent', steps: chat.steps, seconds: (Date.now() - began) / 1000 });
-}
+export const busy = (lane: Lane, works = chat.works) => works.some((w) => w.lane === lane);
 
-let began = 0;
-function start(change: Partial<Chat> = {}) {
-  began = Date.now();
-  set({ ...change, busy: true, steps: [] });
+/** Starts a piece of work with its own progress lines, so that several can go on next to each other. */
+function start(lane: Lane) {
+  const id = next++;
+  const began = Date.now();
+  const steps = () => chat.works.find((w) => w.id === id)?.steps ?? [];
+  const put = (to: Step[]) => set({ works: chat.works.map((w) => (w.id === id ? { ...w, steps: to } : w)) });
+  /** A progress line from the backend: a new one, or the result of one already shown. */
+  const show = (step: Step) => put([...steps().slice(0, step.n), step]);
+  set({ works: [...chat.works, { id, lane, steps: [] }] });
+  return {
+    steps,
+    show,
+    begin: (text: string) => show({ n: steps().length, text, result: null }),
+    result: (text: string, n = steps().length - 1) => put(steps().map((s) => (s.n === n ? { ...s, result: text } : s))),
+    /** An answer, together with the progress lines that led to it. */
+    reply: (m: Omit<Message, 'id' | 'from'>) => add({ ...m, from: 'agent', steps: steps(), seconds: (Date.now() - began) / 1000 }),
+    end: () => set({ works: chat.works.filter((w) => w.id !== id) }),
+  };
 }
-
-/** A progress line from the backend: a new one, or the result of one already shown. */
-function show(step: Step) {
-  set({ steps: [...chat.steps.slice(0, step.n), step] });
-}
-const begin = (text: string) => show({ n: chat.steps.length, text, result: null });
-const result = (text: string, n = chat.steps.length - 1) => set({ steps: chat.steps.map((s) => (s.n === n ? { ...s, result: text } : s)) });
+type Doing = ReturnType<typeof start>;
 
 export function useChat() {
   return useSyncExternalStore(
@@ -79,31 +94,29 @@ export const clearChat = () => set({ messages: [] });
 export const watchBox = (box: string | null) => box !== chat.box && set({ box, marks: [] });
 
 export async function ask(text: string) {
-  if (chat.busy || !text.trim()) return;
+  if (busy('ask') || !text.trim()) return;
   add({ from: 'you', text: text.trim() });
   await find(text.trim());
 }
 
 /** A question changes nothing, so after a passing problem it is simply asked again. */
 async function find(text: string) {
-  start();
+  const work = start('ask');
   try {
-    const answer = await again(() => askLive(text, show), [1500, 4000], canRetry, waiting);
+    const answer = await again(() => askLive(text, work.show), [1500, 4000], canRetry, (n, of) => work.begin(say('again', { n: String(n), of: String(of) })));
     language = answer.language;
-    reply({ text: answer.answer, answer, actions: answer.actions });
+    work.reply({ text: answer.answer, answer, actions: answer.actions });
   } catch (e) {
-    sorry(e, { kind: 'ask', label: '', method: 'POST', path: '/ask/live', body: { text } });
+    sorry(work, e, { kind: 'ask', label: '', method: 'POST', path: '/ask/live', body: { text } });
   } finally {
-    set({ busy: false, steps: [] });
+    work.end();
   }
 }
 
-const waiting = (n: number, of: number) => begin(say('again', { n: String(n), of: String(of) }));
-
 /** What went wrong in simple words, with a button to try again when that can help. */
-function sorry(e: unknown, action?: AskAction, more: AskAction[] = []) {
+function sorry(work: Doing, e: unknown, action?: AskAction, more: AskAction[] = []) {
   if (!(e instanceof ApiError)) console.error(e);
-  reply({ tone: 'warn', text: explain(e, language), actions: [...(action && canRetry(e) ? [retryButton(action)] : []), ...more] });
+  work.reply({ tone: 'warn', text: explain(e, language), actions: [...(action && canRetry(e) ? [retryButton(action)] : []), ...more] });
 }
 
 /** What is said after a button is pressed: English, Hindi and Hinglish, like the answers of the backend. */
@@ -130,9 +143,11 @@ const SAY = {
   stillStarting: ['Still starting. The first time, the test box has to be prepared, which can take a few minutes', 'अभी शुरू हो रहा है। पहली बार टेस्ट बॉक्स तैयार करने में कुछ मिनट लगते हैं', 'Abhi shuru ho raha hai. Pehli baar test box taiyaar karne mein kuch minute lagte hain'],
   again: ['That did not work. Trying again ({n} of {of})', 'यह नहीं हुआ। फिर कोशिश कर रहा हूँ ({of} में से {n})', 'Yeh nahi hua. Phir try kar raha hoon ({of} mein se {n})'],
   dockerWait: ['Docker is not ready yet. Trying again ({n} of {of})', 'Docker अभी तैयार नहीं है। फिर कोशिश कर रहा हूँ ({of} में से {n})', 'Docker abhi ready nahi hai. Phir try kar raha hoon ({of} mein se {n})'],
-  dockerStart: ['Getting Docker ready. Installing it can take several minutes. If your computer asks for permission or shows Docker\'s terms, please accept', 'Docker तैयार कर रहा हूँ। इंस्टॉल होने में कई मिनट लग सकते हैं। कंप्यूटर अनुमति माँगे या Docker की शर्तें दिखाए, तो स्वीकार कीजिए', 'Docker ready kar raha hoon. Install hone mein kai minute lag sakte hain. Computer permission maange ya Docker ki terms dikhaye, to accept kijiye'],
+  dockerStart: ['Getting Docker ready. Installing it can take several minutes. If your computer asks for permission, please accept. You can keep asking meanwhile', 'Docker तैयार कर रहा हूँ। इंस्टॉल होने में कई मिनट लग सकते हैं। कंप्यूटर अनुमति माँगे, तो स्वीकार कीजिए। तब तक आप और सवाल पूछ सकते हैं', 'Docker ready kar raha hoon. Install hone mein kai minute lag sakte hain. Computer permission maange to accept kijiye. Tab tak aap aur sawaal pooch sakte hain'],
   dockerReady: ['Docker is ready', 'Docker तैयार है', 'Docker ready hai'],
   dockerLater: ['Docker is installed, but it is not ready yet. Look for its window and accept its terms. If it asks you to restart the computer, do that and open this app again. Then press Try again.', 'Docker इंस्टॉल है, पर अभी तैयार नहीं है। उसकी विंडो देखिए और शर्तें स्वीकार कीजिए। वह कंप्यूटर दोबारा चालू करने को कहे, तो वैसा करके यह ऐप फिर खोलिए। फिर "फिर कोशिश करें" दबाइए।', 'Docker install hai, par abhi ready nahi hai. Uski window dekhiye aur terms accept kijiye. Wo computer restart karne ko kahe, to restart karke yeh app phir kholiye. Phir "Phir try karein" dabaiye.'],
+  dockerRestart: ['Everything is installed. Windows has to restart once before tests and fixes can work. Save your work and restart. This app then opens by itself, and you can ask for the test again.', 'सब कुछ इंस्टॉल हो गया है। टेस्ट और फिक्स से पहले Windows को एक बार रीस्टार्ट करना होगा। अपना काम सेव करके रीस्टार्ट कीजिए। फिर यह ऐप अपने आप खुलेगा और आप टेस्ट दोबारा माँग सकते हैं।', 'Sab kuch install ho gaya hai. Tests aur fixes se pehle Windows ko ek baar restart karna hoga. Apna kaam save karke restart kijiye. Phir yeh app apne aap khulega aur aap test dobara maang sakte hain.'],
+  dockerRefused: ['Windows did not add the part that Docker needs. Press Try again and choose Yes when Windows asks. On a company or college computer, its IT team may have to allow it. Everything else works without it.', 'Docker को जो हिस्सा चाहिए, वह Windows ने नहीं जोड़ा। "फिर कोशिश करें" दबाइए और Windows पूछे तो Yes चुनिए। कंपनी या कॉलेज के कंप्यूटर पर IT टीम की अनुमति लग सकती है। बाकी सब इसके बिना चलता है।', 'Docker ko jo hissa chahiye, wo Windows ne add nahi kiya. "Phir try karein" dabaiye aur Windows pooche to Yes chuniye. Company ya college ke computer par IT team ki permission lag sakti hai. Baaki sab iske bina chalta hai.'],
   dockerFailed: ['Docker could not be installed. Check the internet connection and try again, or install it from https://www.docker.com/products/docker-desktop and open this app again.', 'Docker इंस्टॉल नहीं हो सका। इंटरनेट देखकर फिर कोशिश कीजिए, या https://www.docker.com/products/docker-desktop से इंस्टॉल करके यह ऐप फिर खोलिए।', 'Docker install nahi ho saka. Internet check karke phir try kijiye, ya https://www.docker.com/products/docker-desktop se install karke yeh app phir kholiye.'],
   reconnect: ['Lost contact. Connecting again', 'संपर्क टूट गया। फिर जोड़ रहा हूँ', 'Contact toot gaya. Phir se jod raha hoon'],
   reconnected: ['Connected again', 'फिर जुड़ गया', 'Phir se jud gaya'],
@@ -176,7 +191,7 @@ const anyFailed = (restored?: Record<string, string>) => Object.values(restored 
 const WAIT = { start: 'starting', fix: 'fixing', undo: 'undoing', stop: 'stopping', ask: 'again', docker: 'dockerStart' } as const;
 
 /** Waits for the fix; the line in the chart is drawn when the new limits are on and measuring starts. */
-async function finished(id: string): Promise<Job<Record<string, any>>> {
+async function finished(id: string, { begin, result }: Doing): Promise<Job<Record<string, any>>> {
   for (let marked = false, lostAt = 0; ; ) {
     let job: Job<Record<string, any>>;
     try {
@@ -214,11 +229,14 @@ async function appears(before: string[], e: unknown): Promise<Record<string, any
 
 /** Runs the button the person pressed and says in simple words what happened. */
 export async function run(action: AskAction, messageId: number) {
-  if (chat.busy) return;
+  if (busy(laneOf(action))) return;
+  // the question this button answers: by the time the work is done, the person may have asked other things
+  const question = chat.messages.filter((m) => m.from === 'you' && m.id < messageId).at(-1)?.text;
   set({ messages: chat.messages.map((m) => (m.id === messageId ? { ...m, used: true } : m)) });
   if (action.kind === 'ask') return find(String(action.body?.text));
   let goOn: string | undefined;
-  start();
+  const work = start(laneOf(action));
+  const { begin, result, reply } = work;
   begin(say(WAIT[action.kind]));
   try {
     // with Docker off nothing was started or changed, so it is safe to press again for the person while Docker starts
@@ -234,10 +252,12 @@ export async function run(action: AskAction, messageId: number) {
       return appears(before, e);
     });
     if (action.kind === 'docker') {
-      const got = (await finished(r.job_id)).result;
+      const got = (await finished(r.job_id, work)).result;
+      if (got?.restart) return reply({ text: say('dockerRestart') });
+      if (got?.refused) return reply({ tone: 'warn', text: say('dockerRefused'), actions: [retryButton(action)] });
       if (!got?.ready) return reply({ tone: 'warn', text: say(got?.installed ? 'dockerLater' : 'dockerFailed'), actions: [retryButton(action)] });
       result(say('dockerReady'));
-      goOn = chat.messages.filter((m) => m.from === 'you').at(-1)?.text;
+      goOn = question;
     } else if (action.kind === 'start') {
       watchBox(r.container);
       reply({ text: say('started'), actions: [fixButton(r.container), stopButton(r.container)] });
@@ -251,7 +271,7 @@ export async function run(action: AskAction, messageId: number) {
       set({ marks: [...chat.marks, { t: Date.now(), text: say('mUndo') }] });
       if (anyFailed(restored)) return reply({ tone: 'warn', text: say('partly'), actions: [stopButton(fix.container)] });
       reply({ tone: 'ok', text: say('undone'), actions: [fixButton(fix.container), stopButton(fix.container)] });
-    } else await fix(action, r);
+    } else await fix(action, r, work);
   } catch (e) {
     const err = e as ApiError;
     if (err.code === 'needs_review')
@@ -262,26 +282,29 @@ export async function run(action: AskAction, messageId: number) {
       });
     else if (err.code === 'no_problem')
       reply({ text: say('calm'), actions: [action] });
-    else sorry(e, action);
+    else sorry(work, e, action);
   } finally {
-    set({ busy: false, steps: [] });
+    work.end();
   }
-  if (goOn) await find(goOn); // Docker is ready now: carry on with what the person asked for
+  if (!goOn) return;
+  while (busy('ask')) await pause(300);
+  await find(goOn); // Docker is ready now: carry on with what the person asked for
 }
 
 const SOURCES: Record<string, string> = { member1: 'Optimiser 1 (learned action)', member2: 'Optimiser 2 (searched settings)', search: 'Optimiser 2 (new search for this stress)' };
 
-async function fix(action: AskAction, started: Record<string, any>) {
+async function fix(action: AskAction, started: Record<string, any>, work: Doing) {
+  const { begin, result, reply } = work;
   const box = String(action.body?.container);
   watchBox(box);
   const limits = (names: string[]) => names.map((k) => `${label(k.replace('_cap', ''))} ${k.endsWith('_cap') ? pct(started.settings[k]) : num(started.settings[k], k === 'workers' ? 0 : 2)}`).join(', ');
   const who = String(started.source).split(',')[0];
   result(say('chosen', { who: SOURCES[who] ?? cap(who) }));
   begin(say('applying'));
-  const applying = chat.steps.length - 1;
+  const applying = work.steps().length - 1;
   let job: Job<Record<string, any>>;
   try {
-    job = await finished(started.job_id);
+    job = await finished(started.job_id, work);
   } catch (e) {
     return reply({ tone: 'warn', text: say((e as ApiError).code === 'not_found' ? 'restarted' : 'lostFix'), actions: [stopButton(box)] });
   }
