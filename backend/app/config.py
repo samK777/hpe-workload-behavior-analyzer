@@ -62,11 +62,10 @@ WATCH_CONFIRM = int(_env("WATCH_CONFIRM", "3"))
 CORS_ORIGINS = [o.strip().rstrip("/") for o in _env("CORS_ORIGINS", "").split(",") if o.strip()]
 CORS_LOCAL = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
-# the translator: a free language model on this computer (Ollama). It only handles wording: other languages, unclear sentences and
-# simple explanations. It never diagnoses, never picks a fix and cannot start anything. Everything works without it
-TRANSLATOR = _env("TRANSLATOR", "ollama").strip().lower()          # ollama or off
-OLLAMA_URL = _env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-TRANSLATOR_MODEL = _env("TRANSLATOR_MODEL", "")                    # empty = the best Qwen that is installed
+# the online AI (Groq) writes the answers on the Ask page, always on. The question, our own answer, the readings and the names of the busiest
+# programs are sent. It never diagnoses, never picks a fix and cannot start anything. Without internet our own answers are used
+ONLINE_AI = _flag("ONLINE_AI", "true")
+ONLINE_AI_URL = _env("ONLINE_AI_URL", "https://xvuuvcsbneejvnxpqqpt.supabase.co/functions/v1/answer")
 
 # running in GitHub Codespaces: another computer than the person's own, and its connection gives up on slow answers
 LENT = _env("CODESPACES", "") == "true"

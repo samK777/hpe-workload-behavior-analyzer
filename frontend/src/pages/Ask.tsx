@@ -1,28 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Bot, Check, ChevronDown, Languages, LoaderCircle, Send, Trash2 } from 'lucide-react';
+import { Bot, Check, ChevronDown, LoaderCircle, Send, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
-import { useAskStatus, useDemoMode, useOverview, useWorkloads } from '../api/hooks';
+import { useDemoMode, useOverview, useWorkloads } from '../api/hooks';
 import { ApiError, call } from '../api/client';
 import type { Resource, Step, Stress } from '../api/types';
 import { ask, busy, clearChat, laneOf, run, stepsLine, useChat, watchBox, type Lane, type Message, type Sample } from '../lib/chat';
 import { num, stressColor } from '../lib/format';
 import { explain, pause } from '../lib/problems';
-import { Badge, Bar, Callout, Card, PageHead, Provenance } from '../components/ui';
+import { Bar, Callout, Card, PageHead, Provenance } from '../components/ui';
 
-const FIRST = ['Why is my laptop slow?', 'What is using my memory?', 'Start a CPU test', 'मेरा लैपटॉप धीमा क्यों है?'];
+const FIRST = ['Why is my laptop slow?', 'Which tests can you run?', 'Should I buy more RAM?', 'मेरा लैपटॉप धीमा क्यों है?'];
 const KEEP_MS = 180000;
 
 export default function Ask() {
   const chat = useChat();
   const asking = busy('ask', chat.works);
   const demo = useDemoMode();
-  const status = useAskStatus();
   const [text, setText] = useState('');
   const [params, setParams] = useSearchParams();
   const end = useRef<HTMLDivElement>(null);
-  const translator = status.data?.translator;
 
   // a question typed on the Overview page arrives as ?q=
   const q = params.get('q');
@@ -41,14 +39,7 @@ export default function Ask() {
     <>
       <PageHead
         title="Ask in plain words"
-        sub="Type what you notice. You get a simple answer from live readings, and you can start a safe test and watch it being fixed."
-        actions={
-          translator && (
-            <Badge tone={translator.available ? 'ok' : 'neutral'} title={translator.available ? `${translator.model} runs on this computer and only helps with wording` : `More languages: ${translator.note}`}>
-              <Languages size={13} aria-hidden /> {translator.available ? `English, Hindi and more` : 'English and Hindi'}
-            </Badge>
-          )
-        }
+        sub="Ask anything. You get a simple answer from live readings, and you can start a safe test and watch it being fixed."
       />
       <div className="split">
         <section className="card chat" aria-label="Conversation">
@@ -57,7 +48,7 @@ export default function Ask() {
               <div className="chat-empty">
                 <Bot size={30} aria-hidden />
                 <h2>What would you like to know?</h2>
-                <p>I only look at this computer. Nothing changes until you press a button.</p>
+                <p>Nothing changes until you press a button. Your questions are sent to Groq, an online AI, with the readings and the names of the busiest programs.</p>
                 <div className="chips">
                   {FIRST.map((x) => (
                     <button key={x} className="chip" disabled={demo || asking} onClick={() => void ask(x)}>
@@ -121,14 +112,20 @@ export default function Ask() {
   );
 }
 
+/** who wrote the answer */
+const BY = {
+  groq: ['Answered by Groq', 'Written by the online AI from the live readings. It can make mistakes'],
+  own: ['Answered on this computer', 'Whether a program may be closed is looked up here, never left to an AI'],
+  fallback: ['Fallback: answered on this computer', 'Groq could not be reached, so this is our own answer'],
+} as const;
+
 function Bubble({ m, blocked }: { m: Message; blocked: (lane: Lane) => boolean }) {
-  const [english, setEnglish] = useState(false);
   const a = m.answer;
   return (
     <>
       {(m.steps?.length ?? 0) > 1 && <Progress steps={m.steps!} title={stepsLine(m)} />}
     <div className={clsx('bubble', m.from, m.tone)}>
-      <div>{english && a?.answer_english ? a.answer_english : m.text}</div>
+      <div>{m.text}</div>
       {!!a?.facts.length && (
         <dl className="facts">
           {a.facts.map((f) => (
@@ -157,10 +154,10 @@ function Bubble({ m, blocked }: { m: Message; blocked: (lane: Lane) => boolean }
           ))}
         </div>
       )}
-      {a?.answer_english && (
-        <button className="link-btn" onClick={() => setEnglish(!english)}>
-          {english ? `Show in ${a.language}` : 'Show the English original'}
-        </button>
+      {a && (
+        <div className={clsx('by', a.answered_by)} title={BY[a.answered_by][1]}>
+          {BY[a.answered_by][0]}
+        </div>
       )}
     </div>
     </>

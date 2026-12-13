@@ -111,6 +111,18 @@ which changes did you make this week
 pehle kaun si problem hui thi
 पहले कौन सी समस्याएं हुई थीं
 
+[computer]
+how many processor cores are in here
+how many gigabytes are free on my drive
+what is the total ram of this machine
+is this windows 10 or 11
+how many hours has this laptop been running
+what percentage is my battery at
+show me the specifications
+is ssd mein kitna space bacha hai
+kitne gb ram lagi hai
+मेरी डिस्क में कितनी जगह है
+
 [explain]
 what do you mean by stress
 can you explain what ram is

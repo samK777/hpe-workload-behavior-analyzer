@@ -18,7 +18,7 @@ import {
   Sun,
   Wrench,
 } from 'lucide-react';
-import { useDemoMode, useHealth, useOverview } from '../api/hooks';
+import { useAskStatus, useDemoMode, useHealth, useOverview } from '../api/hooks';
 import { probeBackend, getApiUrl } from '../api/client';
 import { Badge } from './ui';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -81,6 +81,7 @@ export function Layout() {
   const demo = useDemoMode();
   const health = useHealth();
   const overview = useOverview();
+  const online = useAskStatus().data?.online;
   const openIncidents = (overview.data?.open_incident ? 1 : 0) + (overview.data?.open_container_incidents?.length ?? 0);
 
   useEffect(() => {
@@ -166,6 +167,11 @@ export function Layout() {
                 </Badge>
               )}
             </span>
+            {!demo && online && (
+              <Badge tone={online.active ? 'ok' : 'neutral'} dot title={online.active ? `The online AI answers questions on the Ask page (${online.model})` : `The Ask page uses its own answers: ${online.note}`}>
+                {online.active ? 'Groq active' : 'Groq offline'}
+              </Badge>
+            )}
             <span className="hide-sm">
               {overview.data && (
                 <Badge tone={overview.data.watching ? 'ok' : 'neutral'} dot>

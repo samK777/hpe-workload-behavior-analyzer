@@ -1,5 +1,5 @@
 """Every sentence the Ask page can say, in English, Hindi and Hinglish (Hindi in English letters).
-Written by hand, so these three languages never depend on a translator. {curly} parts are filled in with measured values."""
+Written by hand, so these three languages never depend on the internet. {curly} parts are filled in with measured values."""
 
 LANGUAGES = {"English": 0, "Hindi": 1, "Hinglish": 2}
 
@@ -7,7 +7,7 @@ T = {
     # names
     "cpu": ("CPU", "सीपीयू", "CPU"), "memory": ("Memory", "मेमोरी", "Memory"), "disk": ("Disk", "डिस्क", "Disk"), "network": ("Network", "नेटवर्क", "Network"),
     "load_cpu": ("CPU", "सीपीयू", "CPU"), "load_memory": ("memory", "मेमोरी", "memory"), "load_disk": ("disk", "डिस्क", "disk"),
-    "load_network": ("network", "नेटवर्क", "network"), "load_bursty": ("on-and-off CPU", "रुक-रुक कर चलने वाला सीपीयू", "on-and-off CPU"),
+    "load_network": ("network", "नेटवर्क", "network"), "load_bursty": ("stop-and-go CPU", "रुक-रुक कर चलने वाला सीपीयू", "stop-and-go CPU"),
     "load_stress": ("mixed", "मिला-जुला", "mixed"), "load_normal": ("light", "हल्का", "halka"),
     "calm": ("calm", "शांत", "calm"), "busy": ("busy", "व्यस्त", "busy"), "high": ("high", "ज़्यादा", "zyada"), "very_high": ("very high", "बहुत ज़्यादा", "bahut zyada"),
     "how_sure": ("How sure", "कितना पक्का", "Kitna pakka"),
@@ -60,7 +60,6 @@ T = {
                         "Main har program ka {part} use nahi dekh sakta, isliye yeh list CPU ke hisaab se hai."),
     "one_core": ("100% means one full CPU core.", "100% का मतलब है सीपीयू का एक पूरा कोर।", "100% ka matlab hai CPU ka ek poora core."),
     "own_program": ("this tool itself", "यह टूल खुद", "yeh tool khud"),
-    "own_translator": ("Qwen, this project's translator", "Qwen, इस प्रोजेक्ट का अनुवादक", "Qwen, is project ka translator"),
 
     # tests
     "no_docker": ("Tests and fixes need Docker, and it is not running right now. Shall I start it?",
@@ -95,6 +94,10 @@ T = {
                   "Main sirf wahi test theek karta hoon jo maine khud shuru kiye hain. Aapke apne programs main kabhi nahi badalta, isliye kuch kharab nahi hoga."),
     "would_free": ("On your own computer, closing {name} would free the most {part} right now.", "आपके कंप्यूटर पर अभी {name} बंद करने से सबसे ज़्यादा {part} खाली होगा।",
                    "Aapke computer par abhi {name} band karne se sabse zyada {part} khaali hoga."),
+    "none_of_kind": ("No {load} test is running.", "कोई {load} टेस्ट नहीं चल रहा।", "Koi {load} test nahi chal raha."),
+    "already_fixed": ("The {load} test is already fixed, and its new limits are still on. You can undo the fix or stop the test.",
+                      "{load} टेस्ट पहले ही ठीक हो चुका है और नई सीमाएँ अब भी लगी हैं। आप फिक्स वापस ले सकते हैं या टेस्ट रोक सकते हैं।",
+                      "{load} test pehle hi theek ho chuka hai aur nayi limits ab bhi lagi hain. Aap fix wapas le sakte hain ya test rok sakte hain."),
     "start_first": ("To see a real fix, start a test first.", "असली फिक्स देखने के लिए पहले एक टेस्ट शुरू कीजिए।", "Asli fix dekhne ke liye pehle ek test shuru kijiye."),
     "can_fix": ("I can fix the {load} test. I will measure it, choose a safe setting, apply it and measure again. If it does not help, I put everything back.",
                 "मैं {load} टेस्ट ठीक कर सकता हूँ। मैं पहले मापूँगा, एक सुरक्षित सेटिंग चुनूँगा, उसे लगाऊँगा और फिर से मापूँगा। अगर फ़ायदा नहीं हुआ, तो सब पहले जैसा कर दूँगा।",
@@ -117,11 +120,12 @@ T = {
     "hello": ("Hello! I watch this computer and explain what I see in simple words. Ask why it is slow, what is using the memory, or what a word means. You can also start a safe test and watch me fix it.",
               "नमस्ते! मैं इस कंप्यूटर पर नज़र रखता हूँ और आसान शब्दों में बताता हूँ कि क्या हो रहा है। पूछिए कि यह धीमा क्यों है, मेमोरी कौन ले रहा है, या किसी शब्द का मतलब क्या है। आप एक सुरक्षित टेस्ट शुरू करके मुझे उसे ठीक करते हुए भी देख सकते हैं।",
               "Namaste! Main is computer par nazar rakhta hoon aur aasaan shabdon mein batata hoon ki kya ho raha hai. Poochiye ki yeh slow kyun hai, memory kaun le raha hai, ya kisi shabd ka matlab kya hai. Aap ek safe test shuru karke mujhe use theek karte hue bhi dekh sakte hain."),
-    "only_this": ("I can only help with this computer's speed and health. Try one of the examples below.", "मैं सिर्फ़ इस कंप्यूटर की स्पीड और सेहत में मदद कर सकता हूँ। नीचे दिए उदाहरणों में से कोई आज़माइए।",
-                  "Main sirf is computer ki speed aur sehat mein madad kar sakta hoon. Neeche diye examples mein se koi try kijiye."),
+    "only_this": ("My own answers are only about this computer's speed and health.", "मेरे अपने जवाब सिर्फ़ इस कंप्यूटर की स्पीड और सेहत के बारे में हैं।",
+                  "Mere apne jawab sirf is computer ki speed aur sehat ke baare mein hain."),
     "sorry": ("Sorry, I did not understand that. Try saying it in a shorter way, or use one of the examples below.", "माफ़ कीजिए, मैं समझ नहीं पाया। थोड़ा छोटा करके लिखिए, या नीचे दिए उदाहरणों में से कोई चुनिए।",
               "Maaf kijiye, main samajh nahi paaya. Thoda chhota karke likhiye, ya neeche diye examples mein se koi chuniye."),
-    "no_language": ("I understand English and Hindi. For other languages, install Ollama with a Qwen model.", "मैं अंग्रेज़ी और हिंदी समझता हूँ।", "Main English aur Hindi samajhta hoon."),
+    "no_online": ("The online AI cannot be reached right now. Check the internet connection and ask again.", "ऑनलाइन AI से अभी संपर्क नहीं हो पा रहा। इंटरनेट कनेक्शन देखकर फिर पूछिए।",
+                  "Online AI se abhi contact nahi ho pa raha. Internet connection dekhkar phir poochiye."),
     "no_word": ("I do not have an explanation for that yet. I can explain stress and its numbers, a fix, a test box, memory, swap, CPU, disk, network, anomaly, root cause and rollback.",
                 "मेरे पास अभी उसका मतलब नहीं है। मैं स्ट्रेस और उसके अंक, फिक्स, टेस्ट बॉक्स, मेमोरी, स्वैप, सीपीयू, डिस्क, नेटवर्क और रोलबैक समझा सकता हूँ।",
                 "Mere paas abhi uska matlab nahi hai. Main stress aur uske numbers, fix, test box, memory, swap, CPU, disk, network aur rollback samjha sakta hoon."),
@@ -134,7 +138,30 @@ T = {
     "score_fix": ("The last fix limited the test, and its stress went from {before} to {after}. The test still runs, but it no longer slows the computer down. Press Undo the fix to see it rise again.",
                   "पिछले फिक्स ने टेस्ट पर सीमा लगाई और उसका स्ट्रेस {before} से {after} हो गया। टेस्ट अब भी चल रहा है, पर कंप्यूटर को धीमा नहीं करता। फिर से बढ़ते देखने के लिए \"फिक्स वापस लें\" दबाइए।",
                   "Pichle fix ne test par limit lagayi aur uska stress {before} se {after} ho gaya. Test ab bhi chal raha hai, par computer ko slow nahi karta. Phir se badhte dekhne ke liye \"Fix wapas lein\" dabaiye."),
-    "by_qwen": ("(A general explanation by Qwen, not a reading of your computer.)", "", ""),
+    "may_close": ("Yes, {name} can be closed. Save your work in it first.", "हाँ, {name} बंद किया जा सकता है। पहले उसमें अपना काम सेव कर लीजिए।", "Haan, {name} band kiya ja sakta hai. Pehle usme apna kaam save kar lijiye."),
+    "keep_open": ("No, {name} is a part of the system. Leave it open.", "नहीं, {name} सिस्टम का हिस्सा है। इसे चालू रहने दीजिए।", "Nahi, {name} system ka hissa hai. Ise chalu rehne dijiye."),
+    "last_fix": ("The last fix worked: the stress of the test went from {before} to {after}.", "पिछला फिक्स सफल रहा: टेस्ट का स्ट्रेस {before} से {after} हो गया।", "Pichla fix safal raha: test ka stress {before} se {after} ho gaya."),
+    "last_fix_undone": ("The last fix did not help enough (stress {before}, then {after}), so the old settings were put back.", "पिछले फिक्स से काफ़ी फ़ायदा नहीं हुआ (स्ट्रेस {before}, फिर {after}), इसलिए पुरानी सेटिंग वापस लगा दी गई।",
+                        "Pichle fix se kaafi fayda nahi hua (stress {before}, phir {after}), isliye purani settings wapas laga di gayi."),
+
+    # what this computer is
+    "c_memory": ("This computer has {memory_gb} GB of memory. {memory_free_gb} GB is free right now.", "इस कंप्यूटर में {memory_gb} GB मेमोरी है। अभी {memory_free_gb} GB खाली है।",
+                 "Is computer mein {memory_gb} GB memory hai. Abhi {memory_free_gb} GB khaali hai."),
+    "c_disk": ("{disk_free_gb} GB of the {disk_gb} GB on your disk is free.", "आपकी {disk_gb} GB की डिस्क में {disk_free_gb} GB खाली है।", "Aapki {disk_gb} GB ki disk mein {disk_free_gb} GB khaali hai."),
+    "c_processor": ("The processor is {processor}, with {cores} cores.", "प्रोसेसर {processor} है, जिसमें {cores} कोर हैं।", "Processor {processor} hai, jisme {cores} cores hain."),
+    "c_system": ("This is a {system} computer. Its main parts are below.", "यह {system} वाला कंप्यूटर है। इसके मुख्य हिस्से नीचे हैं।", "Yeh {system} wala computer hai. Iske main hisse neeche hain."),
+    "c_uptime": ("It has been on for {hours} hours and {minutes} minutes since the last restart.", "यह पिछली बार चालू होने के बाद से {hours} घंटे {minutes} मिनट से चल रहा है।",
+                 "Yeh pichle restart ke baad se {hours} ghante {minutes} minute se chal raha hai."),
+    "c_battery": ("The battery is at {battery}%.", "बैटरी {battery}% है।", "Battery {battery}% hai."),
+    "c_no_battery": ("I cannot see a battery in this computer.", "मुझे इस कंप्यूटर में बैटरी नहीं दिख रही।", "Mujhe is computer mein battery nahi dikh rahi."),
+    "plugged": ("It is plugged in.", "चार्जर लगा है।", "Charger laga hai."),
+    "unplugged": ("It is not plugged in, and many laptops run slower on battery.", "चार्जर नहीं लगा है, और कई लैपटॉप बैटरी पर धीमे चलते हैं।", "Charger nahi laga hai, aur kai laptop battery par slow chalte hain."),
+    "c_unseen": ("I do not measure the temperature or the graphics card. I measure CPU, memory, disk and network.", "मैं तापमान या ग्राफिक्स कार्ड नहीं मापता। मैं सीपीयू, मेमोरी, डिस्क और नेटवर्क मापता हूँ।",
+                 "Main temperature ya graphics card nahi maapta. Main CPU, memory, disk aur network maapta hoon."),
+    "f_system": ("System", "सिस्टम", "System"), "f_processor": ("Processor (cores)", "प्रोसेसर (कोर)", "Processor (cores)"),
+    "one_program": ("{name} is using {cpu} CPU and {memory} of the memory right now. 100% CPU means one full core.", "{name} अभी {cpu} सीपीयू और {memory} मेमोरी इस्तेमाल कर रहा है। 100% सीपीयू यानी एक पूरा कोर।",
+                    "{name} abhi {cpu} CPU aur {memory} memory use kar raha hai. 100% CPU yaani ek poora core."),
+    "which_test": ("I have six safe tests. Choose one, and then ask me to fix it.", "मेरे पास छह सुरक्षित टेस्ट हैं। एक चुनिए, फिर मुझसे उसे ठीक करने को कहिए।", "Mere paas chhe safe tests hain. Ek chuniye, phir mujhse use theek karne ko kahiye."),
 }
 
 # the progress lines: what is being done, and what came out of it
@@ -150,18 +177,17 @@ T |= {
     "d_compare": ("Unusual for {s} of the last 10 seconds. Problem: {found}", "पिछले 10 में से {s} सेकंड असामान्य। समस्या: {found}", "Pichle 10 mein se {s} second unusual. Problem: {found}"),
     "yes": ("yes", "हाँ", "haan"), "no": ("no", "नहीं", "nahi"),
     "d_not_yet": ("Not enough readings yet", "अभी पर्याप्त रीडिंग नहीं हैं", "Abhi kaafi readings nahi hain"),
-    "s_qwen": ("Asking Qwen to read the sentence", "Qwen से वाक्य पढ़वा रहा हूँ", "Qwen se sentence padhwa raha hoon"),
-    "d_no_qwen": ("No usable answer", "कोई काम का जवाब नहीं मिला", "Koi kaam ka jawab nahi mila"),
+    "s_online": ("Writing the answer with Groq, the online AI", "ऑनलाइन AI Groq से जवाब लिख रहा हूँ", "Online AI Groq se jawab likh raha hoon"),
+    "d_online": ("Written from the readings above. It can make mistakes", "ऊपर की रीडिंग से लिखा गया। इसमें गलती हो सकती है", "Upar ki readings se likha gaya. Isme galti ho sakti hai"),
+    "d_no_online": ("No usable answer, so I use my own", "काम का जवाब नहीं मिला, इसलिए अपना जवाब दे रहा हूँ", "Kaam ka jawab nahi mila, isliye apna jawab de raha hoon"),
+    "s_computer": ("Looking at what this computer has", "देख रहा हूँ कि इस कंप्यूटर में क्या-क्या है", "Dekh raha hoon ki is computer mein kya kya hai"),
     "s_tests": ("Looking for running tests", "चल रहे टेस्ट ढूँढ रहा हूँ", "Chal rahe tests dhoondh raha hoon"),
     "d_tests": ("Tests running: {n}", "चल रहे टेस्ट: {n}", "Chal rahe tests: {n}"), "d_no_docker": ("Docker is not running", "Docker चालू नहीं है", "Docker chalu nahi hai"),
     "s_history": ("Looking up earlier problems and fixes", "पुरानी समस्याएँ और फिक्स देख रहा हूँ", "Purani problems aur fixes dekh raha hoon"),
-    "s_word": ("Asking Qwen to explain the word", "Qwen से शब्द का मतलब पूछ रहा हूँ", "Qwen se shabd ka matlab pooch raha hoon"),
-    "s_translate": ("Translating the answer into {language}", "जवाब का अनुवाद कर रहा हूँ: {language}", "Jawab translate kar raha hoon: {language}"),
-    "d_translated": ("Done, and every number was checked", "हो गया, और हर संख्या जाँची गई", "Ho gaya, aur har number check kiya gaya"),
-    "d_not_translated": ("Not good enough, so the answer stays in English", "अनुवाद ठीक नहीं था, इसलिए जवाब अंग्रेज़ी में है", "Translation theek nahi thi, isliye jawab English mein hai"),
     "m_problem": ("is something wrong?", "क्या कुछ गड़बड़ है?", "kya kuch gadbad hai?"), "m_readings": ("show the numbers", "नंबर दिखाओ", "numbers dikhao"),
     "m_programs": ("which program is busy?", "कौन सा प्रोग्राम व्यस्त है?", "kaun sa program busy hai?"), "m_start_load": ("start a test", "टेस्ट शुरू करो", "test shuru karo"),
     "m_stop_load": ("stop a test", "टेस्ट रोको", "test roko"), "m_fix": ("fix it", "ठीक करो", "theek karo"), "m_undo": ("undo the fix", "फिक्स वापस लो", "fix wapas lo"),
+    "m_computer": ("what does this computer have?", "इस कंप्यूटर में क्या है?", "is computer mein kya hai?"),
     "m_history": ("what happened before?", "पहले क्या हुआ?", "pehle kya hua?"), "m_explain": ("explain a word", "शब्द समझाओ", "shabd samjhao"),
     "m_help": ("hello or help", "नमस्ते या मदद", "namaste ya madad"), "m_other": ("something else", "कुछ और", "kuch aur"),
 }
@@ -211,6 +237,23 @@ TERMS = [
     ("fix fixes fixed worked फिक्स", ("A fix puts limits on a test box, for example on how much CPU it may use. Then we measure again. It worked when the stress fell below 0.30. If it does not help, we put the old settings back.",
                                     "फिक्स यानी टेस्ट बॉक्स पर सीमा लगाना, जैसे वह कितना सीपीयू इस्तेमाल करे। फिर हम दोबारा मापते हैं। स्ट्रेस 0.30 से नीचे आया तो फिक्स सफल है। फ़ायदा न हो तो पुरानी सेटिंग वापस आ जाती है।",
                                     "Fix yaani test box par limit lagana, jaise woh kitna CPU use kare. Phir hum dobara maapte hain. Stress 0.30 se neeche aaya to fix safal hai. Fayda na ho to purani settings wapas aa jaati hain.")),
+    ("docker डॉकर", ("Docker is a free program that runs other programs in closed boxes. We start the tests in such a box, so they cannot touch your own files and programs.",
+                    "डॉकर एक मुफ़्त प्रोग्राम है जो दूसरे प्रोग्राम को बंद डिब्बों में चलाता है। टेस्ट ऐसे ही डिब्बे में चलते हैं, इसलिए वे आपकी फ़ाइलों और प्रोग्राम को छू नहीं सकते।",
+                    "Docker ek free program hai jo doosre programs ko band dibbon mein chalata hai. Tests aise hi dibbe mein chalte hain, isliye woh aapki files aur programs ko chhoo nahi sakte.")),
+    ("virus viruses malware antivirus वायरस", ("I do not look for viruses, I only watch how hard the computer works. On Windows, open Windows Security and run a scan.",
+                      "मैं वायरस नहीं ढूँढता, मैं सिर्फ़ देखता हूँ कि कंप्यूटर कितनी मेहनत कर रहा है। विंडोज़ पर Windows Security खोलकर स्कैन चलाइए।",
+                      "Main virus nahi dhoondhta, main sirf dekhta hoon ki computer kitni mehnat kar raha hai. Windows par Windows Security kholkar scan chalaiye.")),
+    ("made makers developers creator creators banaya बनाया", ("Six students made this tool for a project with HPE. The readings, the tests and the fixes all stay on your own computer.", "यह टूल छह छात्रों ने HPE के साथ एक प्रोजेक्ट के लिए बनाया है। रीडिंग, टेस्ट और फिक्स सब आपके अपने कंप्यूटर पर चलते हैं।",
+                      "Yeh tool chhe students ne HPE ke saath ek project ke liye banaya hai. Readings, tests aur fixes sab aapke apne computer par chalte hain.")),
+    ("model models ai accurate accuracy मॉडल", ("Our own small models do the work: one reads your sentence, others compare the readings with normal ones. They can be wrong, so every fix is measured, and undone when it does not help. The Models page shows how often each one is right.",
+                      "काम हमारे अपने छोटे मॉडल करते हैं: एक आपका वाक्य समझता है, बाकी रीडिंग की तुलना सामान्य रीडिंग से करते हैं। वे गलत हो सकते हैं, इसलिए हर फिक्स मापा जाता है और फ़ायदा न हो तो वापस लिया जाता है। Models पेज बताता है कि हर मॉडल कितनी बार सही होता है।",
+                      "Kaam hamare apne chhote models karte hain: ek aapka sentence samajhta hai, baaki readings ki tulna normal readings se karte hain. Woh galat ho sakte hain, isliye har fix maapa jaata hai aur fayda na ho to wapas liya jaata hai. Models page batata hai ki har model kitni baar sahi hota hai.")),
+    ("gpu graphics", ("The GPU, or graphics card, draws what you see on the screen. Games and video programs use it a lot. I do not measure it.",
+                      "GPU यानी ग्राफिक्स कार्ड, जो स्क्रीन पर दिखने वाली चीज़ें बनाता है। गेम और वीडियो प्रोग्राम इसे बहुत इस्तेमाल करते हैं। मैं इसे नहीं मापता।",
+                      "GPU yaani graphics card, jo screen par dikhne wali cheezein banata hai. Games aur video programs ise bahut use karte hain. Main ise nahi maapta.")),
+    ("damage harm safe dangerous danger risk सुरक्षित नुकसान nuksaan nuksan", ("The tests are safe. They run in a closed box and cannot touch your files or programs. Your computer is only busier until you stop the test.",
+                      "टेस्ट सुरक्षित हैं। वे एक बंद डिब्बे में चलते हैं और आपकी फ़ाइलों या प्रोग्राम को छू नहीं सकते। टेस्ट रोकने तक कंप्यूटर बस थोड़ा व्यस्त रहता है।",
+                      "Tests safe hain. Woh ek band dibbe mein chalte hain aur aapki files ya programs ko chhoo nahi sakte. Test rokne tak computer bas thoda busy rehta hai.")),
     ("disk throughput डिस्क", ("The disk stores your files. Its speed is how many megabytes it reads or writes each second.",
                            "डिस्क में आपकी फ़ाइलें रहती हैं। उसकी स्पीड यानी वह हर सेकंड कितने मेगाबाइट पढ़ती या लिखती है।",
                            "Disk mein aapki files rehti hain. Uski speed yaani woh har second kitne megabytes padhti ya likhti hai.")),
@@ -226,6 +269,20 @@ TERMS = [
         "Hum har second CPU, memory, disk aur network ko padhte hain. Trained models unki tulna normal readings se karte hain. Agar pichle 10 mein se 6 second gadbad lagein, to hum problem aur uska sambhav kaaran batate hain aur ek safe fix dhoondhte hain.")),
 ]
 
+# what each test does
+KINDS = {
+    "cpu": ("The CPU test makes the processor work as hard as it can. A fix then limits how much of it the test may use.", "सीपीयू टेस्ट प्रोसेसर से पूरी मेहनत करवाता है। फिर फिक्स तय करता है कि टेस्ट उसका कितना हिस्सा ले सकता है।",
+            "CPU test processor se poori mehnat karwata hai. Phir fix tay karta hai ki test uska kitna hissa le sakta hai."),
+    "memory": ("The memory test fills a small box of its own, not the memory of your computer. A fix then makes it give some of it back.", "मेमोरी टेस्ट अपना एक छोटा डिब्बा भरता है, आपके कंप्यूटर की मेमोरी नहीं। फिर फिक्स उससे कुछ मेमोरी वापस लेता है।",
+               "Memory test apna ek chhota dibba bharta hai, aapke computer ki memory nahi. Phir fix usse kuch memory wapas leta hai."),
+    "disk": ("The disk test reads and writes its own files again and again. A fix then limits how fast it may do that.", "डिस्क टेस्ट अपनी ही फ़ाइलें बार-बार पढ़ता और लिखता है। फिर फिक्स उसकी स्पीड पर सीमा लगाता है।",
+             "Disk test apni hi files baar baar padhta aur likhta hai. Phir fix uski speed par limit lagata hai."),
+    "network": ("The network test sends a flood of small messages inside your own computer, not over the internet. A fix then limits how much it may send.", "नेटवर्क टेस्ट आपके कंप्यूटर के अंदर ही बहुत सारे छोटे संदेश भेजता है, इंटरनेट पर नहीं। फिर फिक्स तय करता है कि वह कितना भेज सकता है।",
+                "Network test aapke computer ke andar hi bahut saare chhote messages bhejta hai, internet par nahi. Phir fix tay karta hai ki woh kitna bhej sakta hai."),
+    "bursty": ("The stop-and-go test keeps the processor busy for some seconds, rests, and starts again. Such a load is harder to spot.", "यह टेस्ट प्रोसेसर को कुछ सेकंड व्यस्त रखता है, रुकता है और फिर शुरू होता है। ऐसे लोड को पकड़ना ज़्यादा मुश्किल है।",
+               "Yeh test processor ko kuch second busy rakhta hai, rukta hai aur phir shuru hota hai. Aise load ko pakadna zyada mushkil hai."),
+    "stress": ("The mixed test works the CPU, memory, disk and network at the same time.", "मिला-जुला टेस्ट सीपीयू, मेमोरी, डिस्क और नेटवर्क सब पर एक साथ काम डालता है।", "Mixed test CPU, memory, disk aur network sab par ek saath kaam daalta hai."),
+}
 EXAMPLES = (["Why is my laptop slow?", "What is using my memory?", "Start a CPU test", "Fix it", "Undo the fix", "What does stress mean?"],
             ["मेरा लैपटॉप धीमा क्यों है?", "मेमोरी कौन ले रहा है?", "सीपीयू टेस्ट शुरू करो", "इसे ठीक करो", "पहले जैसा कर दो", "स्ट्रेस का मतलब क्या है?"],
             ["Mera laptop slow kyun hai?", "Memory kaun le raha hai?", "CPU test shuru karo", "Isko theek karo", "Pehle jaisa kar do", "Stress ka matlab kya hai?"])

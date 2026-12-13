@@ -315,27 +315,27 @@ export interface Step {
   result: string | null;
 }
 
-export interface TranslatorStatus {
-  available: boolean;
+/** Groq, the online AI: it writes the answers on the Ask page. */
+export interface OnlineStatus {
+  active: boolean;
   model: string | null;
   note: string | null;
 }
 
 export interface AskAnswer {
   answer: string;
-  /** only when the answer was translated by Qwen */
-  answer_english: string | null;
+  /** fallback: our own answer, because Groq could not be reached. own: never left to an AI */
+  answered_by: 'groq' | 'own' | 'fallback';
   language: string;
   facts: { label: string; value: string }[];
   actions: AskAction[];
-  understood: { intent: string | null; confidence: number; resource: string | null; english: string | null; by: string };
+  understood: { intent: string | null; confidence: number; resource: string | null; };
   steps: Step[];
   examples: string[];
-  translator: TranslatorStatus;
   simulated: boolean;
 }
 
 export interface AskStatus {
-  translator: TranslatorStatus;
+  online: OnlineStatus;
   examples: string[];
 }

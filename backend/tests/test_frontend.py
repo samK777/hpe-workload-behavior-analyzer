@@ -138,7 +138,7 @@ def _wait(job_id, timeout=150):
 
 
 @docker
-@pytest.mark.parametrize("kind", ["cpu", "bursty", "disk", "network", "stress"])
+@pytest.mark.parametrize("kind", ["cpu", "memory", "bursty", "disk", "network", "stress"])
 def test_one_click_fix_recovers_and_undoes(monkeypatch, kind):
     """only the container is given: measured, matched, checked, applied, kept, undone"""
     monkeypatch.setattr(config, "AUTO_APPLY", True)

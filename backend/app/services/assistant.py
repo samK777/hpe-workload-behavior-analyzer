@@ -5,7 +5,8 @@
 
 Answering never changes anything: whatever would change something is returned as a button that calls one of the normal endpoints,
 so a misunderstood sentence cannot start, fix or stop anything. English, Hindi and Hinglish need nothing else.
-services/translator.py (Qwen) adds other languages and explains words we have no text for."""
+Groq (services/online.py) then writes the answer from our checked answer and the measured facts, in any language.
+When it cannot be reached, our own answer is given as it is."""
 import logging
 import os
 import re
@@ -15,7 +16,7 @@ from functools import cached_property
 from .. import config
 from ..db import store
 from ..errors import ApiError
-from . import containers, diagnosis, docker_setup, features, language, telemetry, texts, translator
+from . import computer, containers, diagnosis, docker_setup, features, language, online, telemetry, texts
 
 log = logging.getLogger("uvicorn.error")
 PARTS = telemetry.RESOURCES
@@ -58,10 +59,6 @@ class Moment:
 
     def __init__(self, step, say):
         self.step, self.say = step, say
-
-    def read(self):
-        """everything now: the translator is a heavy program and would change the readings"""
-        return self.stress, self.programs, self.diagnosis
 
     @cached_property
     def snap(self):
@@ -122,17 +119,15 @@ class Moment:
         return sorted(((name, use[k]) for name, use in self.programs.items()), key=lambda x: -x[1])[:n]
 
 
-    def closable(self, part):
-        """the busiest program a person could close and would notice: (name, %) or None"""
-        return next(((name, use) for name, use in self.busiest(part, 10)
-                     if use >= WORTH[part] and name != OURS and not QWEN.match(name) and not SYSTEM.match(name)), None)
+    def closable(self, part, n=1):
+        """the busiest programs a person could close and would notice: [(name, %)]"""
+        return [(name, use) for name, use in self.busiest(part, 20)
+                if use >= WORTH[part] and name != OURS and not SYSTEM.match(name)][:n]
 
-
-QWEN = re.compile(r"(llama-server|ollama)", re.I)
 
 
 def _name(name, say):
-    return say("own_program") if name == OURS else say("own_translator") if QWEN.match(name) else name
+    return say("own_program") if name == OURS else name
 
 
 def _running(at, say):
@@ -175,8 +170,9 @@ def _start(kind, level, say):
     return button("start", say("b_start", load=_load(kind, say)), "POST", "/workloads", {"kind": kind, "intensity": level})
 
 
-def _match(run, u):
-    return next((w for w in run if u["kind"] and w.get("kind") == u["kind"]), run[0])
+def _of_kind(run, u):
+    """the running tests that were meant: all of them when no part was named"""
+    return [w for w in run if u["kind"] in (None, w.get("kind"))]
 
 
 # every function: (what was understood, the sentence, the moment, say) -> (answer, facts, buttons)
@@ -208,7 +204,7 @@ def problem(u, text, at, say):
         out.append(say("sign", name=x["name"], value=f"{x['value']:g}", unit=x["unit"], usual=f"{x['usual']:g}").replace(" %", "%"))
     part = "memory" if kind == "memory" else "cpu"
     top = at.closable(part)
-    out.append(say("close_it", name=top[0], use=f"{top[1]:.0f}% {say(part)}") if top else say("nothing_to_close"))
+    out.append(say("close_it", name=top[0][0], use=f"{top[0][1]:.0f}% {say(part)}") if top else say("nothing_to_close"))
     if asked and kind in PARTS and asked != kind:
         out.append(say("points_elsewhere", asked=say(asked), found=say(kind)))
     return " ".join(out), facts + [fact(say("how_sure"), f"{d['confidence'] * 100:.0f}%")], []
@@ -225,7 +221,24 @@ def readings(u, text, at, say):
     return " ".join(out), [fact(say("stress_of", part=say(p)), f"{at.stress[p]:.2f}") for p in shown], []
 
 
+CLOSE = set("close closed closing shut quit kill band बंद".split())
+COMMON = set("app apps computer helper host memory my program programs server service services system the this tool use user web window windows".split())
+
+
 def programs(u, text, at, say):
+    words = set(language.clean(text).split())
+    named = next((n for n in at.programs if set(language.clean(n).split()) & words - COMMON), None)
+    close = words & CLOSE
+    if named:
+        cpu, memory = at.programs[named]
+        out = [say("one_program", name=named, cpu=f"{cpu:.0f}%", memory=f"{memory:.0f}%")]
+        if close:
+            out.insert(0, say("keep_open" if SYSTEM.match(named) else "may_close", name=named))
+        return " ".join(out), [], []
+    if close:
+        part = "memory" if u["resource"] == "memory" or at.stress["memory"] >= at.stress["cpu"] else "cpu"
+        top = at.closable(part, 3)
+        return (say("close_it", name=top[0][0], use=f"{top[0][1]:.0f}% {say(part)}") if top else say("nothing_to_close")), [fact(n, f"{use:.0f}% {say(part)}") for n, use in top], []
     part = "memory" if u["resource"] == "memory" else "cpu"
     top = at.busiest(part, 3)
     if not top:
@@ -241,7 +254,9 @@ def programs(u, text, at, say):
 def start_load(u, text, at, say):
     if _running(at, say) is None:
         return _no_docker(at, say)
-    kind = u["kind"] or "cpu"
+    kind = u["kind"]
+    if kind is None:                                    # "start a test", "which tests are there?"
+        return say("which_test"), [], [_start(k, u["level"] or "high", say) for k in ("cpu", "memory", "disk", "network", "bursty", "stress")]
     return say("can_start", load=_load(kind, say)), [], [_start(kind, u["level"] or "high", say)]
 
 
@@ -249,20 +264,30 @@ def stop_load(u, text, at, say):
     run = _running(at, say)
     if not run:
         return _no_docker(at, say) if run is None else (say("none_running"), [], [])
-    chosen = [_match(run, u)] if u["kind"] else run
-    return say("running", n=len(run)), [], [button("stop", say("b_stop", load=_load(w, say)), "DELETE", f"/workloads/{w['container']}") for w in chosen[:4]]
+    chosen, out = _of_kind(run, u), [say("running", n=len(run))]
+    if not chosen:
+        chosen, out = run, [say("none_of_kind", load=_load(u["kind"], say))] + out
+    return " ".join(out), [], [button("stop", say("b_stop", load=_load(w, say)), "DELETE", f"/workloads/{w['container']}") for w in chosen[:4]]
 
 
 def fix(u, text, at, say):
     run = _running(at, say)
     if run is None:
         return _no_docker(at, say)
-    if not run:
-        part = "memory" if u["resource"] == "memory" else "cpu"
-        top = at.closable(part)
-        tip = [say("would_free", name=top[0], part=say(part))] if top else []
-        return " ".join([say("only_mine"), *tip, say("start_first")]), [], [_start(u["kind"] or "cpu", "high", say)]
-    w = _match(run, u)
+    done = {f["container"]: f for f in store.list("fixes", limit=50) if f["status"] == "kept"}
+    fitting = _of_kind(run, u)
+    if not fitting:                                     # never offer another test instead of the one that was meant
+        part, kind = u["resource"] or "cpu", u["kind"] or "cpu"
+        top = at.closable(part, 3) if part in WORTH else []
+        out = [say("none_of_kind", load=_load(kind, say))] if run else []
+        out += [say("only_mine")] + ([say("would_free", name=top[0][0], part=say(part))] if top else [])
+        return " ".join(out + [say("start_first")]), [fact(name, f"{use:.0f}% {say(part)}") for name, use in top], [_start(kind, "high", say)]
+    w = next((x for x in fitting if x["container"] not in done), None)
+    if w is None:
+        w = fitting[0]
+        return say("already_fixed", load=_load(w, say)), [], [
+            button("undo", say("b_undo"), "POST", "/fix/rollback", {"fix_id": done[w["container"]]["id"]}),
+            button("stop", say("b_stop", load=_load(w, say)), "DELETE", f"/workloads/{w['container']}")]
     out = [say("can_fix", load=_load(w, say))] + ([] if config.AUTO_APPLY else [say("practice")])
     return " ".join(out), [], [button("fix", say("b_fix", load=_load(w, say)), "POST", "/fix/apply", {"container": w["container"]})]
 
@@ -283,8 +308,10 @@ def history(u, text, at, say):
         problems, fixes = store.list("incidents", limit=200), store.list("fixes", limit=200)
     if not problems and not fixes:
         return say("no_history"), [], []
+    last = next((f for f in fixes if f.get("stress_after") is not None), None)
+    shown = [say("last_fix" if last.get("recovered") else "last_fix_undone", before=f"{last['stress_before']:.2f}", after=f"{last['stress_after']:.2f}")] if last else []
     n = lambda rows: "200+" if len(rows) == 200 else len(rows)      # noqa: E731
-    return f"{say('history', problems=n(problems), fixes=n(fixes), worked=sum(1 for f in fixes if f.get('recovered')))} {say('see_pages')}", [], []
+    return " ".join(shown + [say("history", problems=n(problems), fixes=n(fixes), worked=sum(1 for f in fixes if f.get("recovered"))), say("see_pages")]), [], []
 
 
 # a stress score on its own: 0, 0.00, 0.3, 1.0, not "10%" or "0 MB"
@@ -302,67 +329,123 @@ def score(text, say):
     return " ".join(out), [], []
 
 
-def explain(u, text, at, say):
+def term(text, u):
+    """the listed explanation of one or two words in the sentence, or None"""
     words = set(language.clean(text).split())
-    found = next((meaning for listed, meaning in texts.TERMS if words & set(listed.split())), None)
-    if found:
-        return found[say.number], [], []
-    said = None
-    if say.number == 0 and translator.model():
-        with at.step(say("s_word")):
-            said = translator.explain(text)
-    return f"{said} {say('by_qwen')}" if said else say("no_word"), [], []
+    if u["kind"] and words & TESTS:
+        return texts.KINDS[u["kind"]]
+    found = [meaning for listed, meaning in texts.TERMS if words & set(listed.split())]
+    if len(found) > 1 and words & {"difference", "vs", "versus", "between", "farak", "फ़र्क", "अंतर"}:
+        return tuple(" ".join(m[n] for m in found[:2]) for n in range(3))
+    return found[0] if found else None
+
+
+def explain(u, text, at, say):
+    found = term(text, u)
+    return found[say.number] if found else say("no_word"), [], []
+
+
+def about_computer(u, text, at, say):
+    with at.step(say("s_computer")):
+        c = computer.specs()
+    what = computer.asked(set(language.clean(text).split()))
+    if what is None:
+        return say("only_this"), [], []
+    if what == "battery" and c["battery"] is None:
+        what = "no_battery"
+    facts = [fact(say("f_system"), c["system"]), fact(say("f_processor"), f"{c['processor']} ({c['cores']})"), fact(say("memory"), f"{c['memory_gb']} GB"), fact(say("disk"), f"{c['disk_gb']} GB")]
+    out = [say(f"c_{what}", **c)]
+    if what == "battery":
+        out.append(say("plugged" if c["plugged"] else "unplugged"))
+    return " ".join(out), facts if what == "system" else [], []
 
 
 def simple(key):
     return lambda u, text, at, say: (say(key), [], [])
 
 
-DO = {"problem": problem, "readings": readings, "programs": programs, "start_load": start_load, "stop_load": stop_load, "fix": fix,
+DO = {"problem": problem, "readings": readings, "programs": programs, "computer": about_computer, "start_load": start_load, "stop_load": stop_load, "fix": fix,
       "undo": undo, "history": history, "explain": explain, "help": simple("hello"), "other": simple("only_this")}
+ACTIONS = {"start_load", "stop_load", "fix", "undo"}
+ASKS = re.compile(r"^(what|why|how|will|is|are|does|do|did|which|who|when|where|should|compare)\b|\b(kya|kyun|kyu|kyon|kaise|kab|kaun|kitna|kitni|kitne)\b|क्या|क्यों|कैसे|कब|कौन|कितन", re.I)
+TESTS = {"test", "tests", "टेस्ट"}
+WANT = set("buy more need enough upgrade chahiye kharidna चाहिए खरीदना".split())
+COVERED = 0.75                                          # from here on our own short answer fits the question
+
+
+def uncovered(u, text):
+    """is this a question that our own short answers do not cover? Then the online AI needs all the facts"""
+    if u["intent"] in ACTIONS:
+        return bool(ASKS.search(text.strip()))
+    words = set(language.clean(text).split())
+    if u["intent"] == "programs" and words & CLOSE and u["sure"]:
+        return False                                    # whether a program may be closed is looked up, never guessed
+    if u["intent"] == "computer":
+        return not computer.asked(words)
+    if u["intent"] == "explain" and u["sure"]:
+        return not term(text, u) or len(words) > 8 or bool(words & WANT)
+    return u["intent"] == "other" or not u["sure"] or u["confidence"] < COVERED
+
+
+def ours(u, text, at, say):
+    """our own answer: (text, facts, buttons)"""
+    words = set(language.clean(text).split())
+    if u["resource"] in ("memory", "disk") and words & WANT and u["intent"] not in ACTIONS:
+        u |= {"intent": "computer", "sure": True}      # "do I need more RAM?": how much there is and how much is free
+    elif not u["sure"] and u["resource"]:
+        u |= {"intent": "readings", "sure": True}
+    elif (not u["sure"] or u["intent"] in ("other", "help")) and term(text, u):
+        u |= {"intent": "explain", "sure": True}       # a word we can explain is better than "I did not understand"
+    elif u["intent"] == "fix" and not u["kind"] and ASKS.search(text.strip()):
+        u["intent"] = "problem"                        # "how do I make my laptop faster?" is about the computer, not about a test
+    if SCORE.search(text) and (not u["sure"] or u["intent"] in ("explain", "other") or (u["intent"] in ("problem", "readings", "history") and not u["resource"])):
+        u |= {"intent": "explain", "sure": True}
+        return score(text, say)
+    if not u["sure"]:
+        return say("sorry"), [], []
+    said, facts, buttons = DO[u["intent"]](u, text, at, say)
+    if config.LENT and u["intent"] in ("problem", "readings", "programs"):
+        said += " " + say("lent_computer")
+    return said, facts, buttons
 
 
 def answer(text, report=None):
     """report: called with every progress line, see Steps"""
     step, spoken = Steps(report), language.spoken(text)
-    say = texts.speaker(spoken)
+    say, foreign = texts.speaker(spoken), spoken is None
     with step(say("s_understand")) as s:
         u = language.understand(text)
-        s["result"] = say("d_understand", meaning=say(f"m_{u['intent']}"), sure=f"{u['confidence'] * 100:.0f}%") if spoken else None
-    at = Moment(step, say)
-    english, by, foreign = text, "our language model", spoken is None
-    if (foreign or not u["clear"]) and translator.model():
-        at.read()
-        with step(say("s_qwen")) as s:
-            second = translator.read(text)
-            s["result"] = f"{second['language']}: {second['english']}" if second else say("d_no_qwen")
-        if second:
-            if foreign:
-                spoken, english = second["language"].strip().title(), second["english"]
-                u = language.understand(english)
-            if not u["clear"]:                         # both our readings are unsure: take the translator's
-                u |= {"intent": second["meaning"], "sure": True}
-                by = "Qwen"
-    if foreign and english == text:                    # nobody could read it
+        s["result"] = None if foreign else say("d_understand", meaning=say(f"m_{u['intent']}"), sure=f"{u['confidence'] * 100:.0f}%")
+    at, by, shown, got = Moment(step, say), "fallback", spoken or "English", None
+    needs_facts = foreign or uncovered(u, text) or u["intent"] in ("problem", "readings", "programs")
+    if foreign:
         u["sure"] = False
-    say = texts.speaker(spoken)
-    if SCORE.search(english) and (not u["sure"] or u["intent"] in ("explain", "other") or (u["intent"] in ("problem", "readings", "history") and not u["resource"])):
-        u |= {"intent": "explain", "sure": True}
-        said, facts, buttons = score(english, say)
-    elif u["sure"]:
-        said, facts, buttons = DO[u["intent"]](u, english, at, say)
-        if config.LENT and u["intent"] in ("problem", "readings", "programs"):
-            said += " " + say("lent_computer")
+        said, facts, buttons = say("sorry"), [], []
     else:
-        said, facts, buttons = say("sorry") + (" " + say("no_language") if foreign else ""), [], []
-    local = None
-    if spoken in translator.WRITES and translator.model():
-        with step(say("s_translate", language=spoken)) as s:
-            local = translator.write(said, spoken)
-            s["result"] = say("d_translated" if local else "d_not_translated")
-    shown = spoken if local or spoken in texts.LANGUAGES else "English"
-    return {"answer": local or said, "answer_english": said if local else None, "language": shown, "facts": facts, "actions": buttons,
-            "understood": {"intent": u["intent"] if u["sure"] else None, "confidence": u["confidence"], "resource": u["resource"],
-                           "english": english if english != text else None, "by": by},
-            "examples": texts.EXAMPLES[texts.LANGUAGES.get(shown, 0)] if not u["sure"] or u["intent"] in ("help", "other") else [],
-            "steps": step.done, "translator": translator.status(), "simulated": False}
+        said, facts, buttons = ours(u, text, at, say)
+    if u["intent"] == "programs" and set(language.clean(text).split()) & CLOSE:
+        by = "own"                                      # whether a program may be closed is looked up, never written by an AI
+    elif online.ready():
+        known = [] if foreign or not u["sure"] or said in (say("only_this"), say("no_word")) else [f"OUR OWN CHECKED ANSWER\n{said}"]
+        known += [f"{f['label']}: {f['value']}" for f in facts]
+        known.append("BUTTONS SHOWN UNDER THE ANSWER: " + (", ".join(b["label"] for b in buttons) or "none"))
+        if needs_facts:
+            known.append(computer.sheet(at, texts.speaker("English")))
+        with step(say("s_online")) as s:
+            got = online.ask(text, "\n".join(known))
+            s["result"] = say("d_online" if got else "d_no_online")
+    if got:
+        by, said = "groq", got["answer"]
+        if foreign:
+            shown = got["language"]
+        if got["meaning"] in ACTIONS and not buttons and (foreign or not u["clear"]):      # the words are Groq's, the buttons are always ours
+            kind = got["kind"]
+            buttons = DO[got["meaning"]](u | {"intent": got["meaning"], "kind": kind, "resource": kind if kind in PARTS else None}, text, at, say)[2]
+            u["intent"] = got["meaning"]
+        u["sure"] = True
+    elif by == "fallback" and (not u["sure"] or said in (say("no_word"), say("only_this"))):
+        said += " " + say("no_online")
+    return {"answer": said, "answered_by": by, "language": shown, "facts": facts, "actions": buttons,
+            "understood": {"intent": u["intent"] if u["sure"] else None, "confidence": u["confidence"], "resource": u["resource"]},
+            "examples": texts.EXAMPLES[texts.LANGUAGES.get(shown, 0)] if by != "groq" and (not u["sure"] or u["intent"] in ("help", "other")) else [],
+            "steps": step.done, "simulated": False}

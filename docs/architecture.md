@@ -44,7 +44,7 @@ flowchart TB
 | Safety | hard limits and the 80% predicted-recovery rule | `safety.py` |
 | Applying and undoing | Docker limits, measured before and after | `containers.py`, `remediation.py` |
 | Questions in plain words | a small language model trained on example sentences; it knows English, Hindi and Hinglish | `language.py`, `assistant.py`, `texts.py` |
-| Other languages (optional) | Qwen 2.5 on this computer, through Ollama | `translator.py` |
+| Free questions and other languages | Groq, online, through a small Supabase function that holds the key | `online.py`, `supabase/functions/answer` |
 | History | Supabase, or memory when no key is set | `backend/app/db.py` |
 
 The service loads the scripts in `src/` directly, so there is one copy of each method. Its tests run on Linux and Windows for every change.
@@ -54,7 +54,7 @@ The service loads the scripts in `src/` directly, so there is one copy of each m
 - **Safety comes before every fix.** A fix that does not pass is never applied, and a person decides.
 - **Every fix can be undone.** The earlier limits are saved first and restored if stress does not fall.
 - **Asking never changes anything.** A question returns an answer and, when there is something to do, a button. A misunderstood sentence cannot start or fix anything.
-- **The translator decides nothing.** Qwen only handles words. What is wrong comes from measurements and the team's models, and a translation that changes a number is thrown away.
+- **The online AI decides nothing.** It only handles words: it answers from the measured facts and cannot start, fix or stop anything. What is wrong comes from measurements and the team's models. A sentence with a number that nobody measured is left out.
 - **Only its own containers.** The service never changes other programs on the machine.
 
 ## Next
