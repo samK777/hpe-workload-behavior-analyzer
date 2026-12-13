@@ -74,11 +74,11 @@ If Python is missing, it offers to install it. Then it sets everything up and op
 curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.sh | bash
 ```
 
-The first start takes a few minutes.
+You download and set it up **once**. The first start takes a few minutes.
 
-- **Next time:** double-click `start.bat` (Windows) or `start.command` (Mac) in the project folder. If a Mac blocks it, right-click it and choose *Open*.
+- **Every time after that:** just double-click `start.bat` (Windows) or `start.command` (Mac) in the project folder. If a Mac blocks it, right-click it and choose *Open*.
 - **Stop:** press Ctrl+C in its window.
-- **Update:** download the ZIP again on Windows, or paste the same line again on a Mac or Linux.
+- **Update**, only when you want a newer version: download the ZIP again on Windows, or paste the same line again on a Mac or Linux.
 - **Prefer one line on Windows?** In PowerShell: `irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex`
 - **Already have the project?** Run `python3 start.py` in its folder (`py start.py` on Windows).
 
