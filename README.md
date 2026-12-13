@@ -82,7 +82,7 @@ Folders follow the stages above, and each file is stored once.
 | 7. Monitoring | [`src/monitoring/`](src/monitoring/) | [`docs/monitoring/`](docs/monitoring/) | Grafana dashboards |
 | The service | [`backend/`](backend/) | [`backend/README.md`](backend/README.md) | |
 
-Building a frontend? Start with [`backend/API.md`](backend/API.md). Adding your work? See [`CONTRIBUTING.md`](CONTRIBUTING.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
+Building a frontend? Start with [`backend/API.md`](backend/API.md). For the design, see [`docs/architecture.md`](docs/architecture.md).
 
 ## Team
 Everyone collected data, and the preprocessing is joint work. From there each person added their own part.
@@ -101,6 +101,4 @@ Everyone collected data, and the preprocessing is joint work. From there each pe
 - **Root cause is a lead, not proof.**
 - **Optimiser results are simulated.** The backend measures real before-and-after readings, but only on test containers it starts itself. It never changes your own programs.
 - **Few laptops.** A new one may score lower than the figures above.
-- **Not finished:** there is no frontend yet, and the XGBoost and LightGBM code is not uploaded.
-
-Telemetry can reveal host and program names. Do not add new raw data, credentials or chat exports without the team's agreement.
+- **Not finished:** there is no frontend yet, and the XGBoost and LightGBM code is not in this repository.

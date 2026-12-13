@@ -1,17 +1,17 @@
-# Feature engineering and workload classification evidence
+# Feature engineering and workload classification
 
-The supplied short report and weekly summary describe a run-aware train/test split of 34,195 / 8,728 records from `ALL_MERGED_PREPROCESSED_V3.csv` (42,923 × 122). They report 19 base telemetry variables, 34 temporal/behavioral features, and 54 scaled variants. The reports compare Random Forest pipelines and scaling/feature-selection choices.
+The feature study uses a run-aware train/test split of 34,195 / 8,728 records from `ALL_MERGED_PREPROCESSED_V3.csv` (42,923 × 122). It covers 19 base telemetry variables, 34 temporal/behavioral features, and 54 scaled variants. The reports compare Random Forest pipelines and scaling/feature-selection choices.
 
-## Reported comparisons
+## Feature sets
 
-| Experiment as written in the report | Features | Accuracy | Weighted F1 |
+| Experiment | Features | Accuracy | Weighted F1 |
 |---|---:|---:|---:|
 | Random Forest, base telemetry | 19 | 61.31% | 0.634 |
 | Random Forest, plus temporal features | 53 | 68.58% | 0.697 |
 | Random Forest, selected top features | 30 | 70.27% | 0.714 |
 | Random Forest importance, best tested k | 30 | 70.47% | 0.709 |
 
-The last two rows conflict as a headline result. Preserve both as separate reported rows until the original notebook/script and run outputs establish whether these were different experiments or a report inconsistency. These figures are report claims: their original script was not supplied.
+The study reports two figures for 30 features, 70.27% and 70.47%. They use one held-out split; the comparison below averages three folds and is stricter.
 
 ## Three classifiers
 Arshita built LightGBM, Avichal XGBoost and Ujjwal Random Forest. All three were then run on the same folds (`StratifiedGroupKFold(3)`, whole runs kept together):

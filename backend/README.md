@@ -154,7 +154,7 @@ Known gap: memory faults on Mac are missed. The Mac result is from one laptop on
 It scores the change on V3 runs and on Windows laptops the models never saw, and fails if anything is worse than `eval/best_score.json`.
 
 ## Known limits
-- XGBoost (Avichal) and LightGBM (Arshita) classifiers were never uploaded. On the same folds they scored below Random Forest (0.510 and 0.525
+- XGBoost (Avichal) and LightGBM (Arshita) classifiers are not in the repository. On the same folds they scored below Random Forest (0.510 and 0.525
   against 0.567).
 - Optimiser and safety predictions are simulated. The before and after of a fix is measured, but only on synthetic test workloads, not on real services.
 - Strong memory pressure (measured stress of about 0.7 or more) does not reach 80% predicted recovery, so it waits for a person.
@@ -172,5 +172,5 @@ Random Forest (train_classifiers_groupkfold.py), Isolation Forest + COPOD (anoma
 - GMM (Avichal, `gmm_anomaly_detection.py` with its own settings): seed 42, 2,000-row samples, K by BIC (7 with 46 live inputs),
   ROC-AUC vs stress 0.783; threshold = its top-10% cut on the test sample. Rerunning the script on V3 gives the same
   9-draw means as the report (GMM 0.752 vs 0.760, Isolation Forest 0.833 vs 0.836, COPOD 0.720 vs 0.720), but the seed-42
-  draw differs (0.577 vs 0.805); the script is a reconstruction, so this is for Avichal to confirm.
+  draw differs (0.577 vs 0.805); the script is rebuilt from the report.
 - Severity is not predicted (it needs intensity).

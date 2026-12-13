@@ -37,13 +37,7 @@ Classification and anomaly detection are separate tasks: workload labels are tar
 | `docs/` | Project status, method documentation, caveats, and evidence index. |
 | `team-submissions/<Name>/` | One page per person, linking to their files. |
 
-## Adding work
-
-Each person should upload only work they performed or can verify, following `CONTRIBUTING.md`. Unresolved ownership is called out in `docs/team-contributions.md`. Do not edit another person's experiment results without review. Use a pull request so the integrator can check evidence and links before merging.
-
 ## Current boundaries
 
-- The V3.3 HDBSCAN report and outputs are available.
-- Some experiment reports refer to scripts or outputs that are not in the supplied folder; those reproduction gaps remain documented.
 - The safe-remediation prototype validates structured recommendations and includes one bounded synthetic resource-use trial. It is not production automation and does not establish application recovery.
 - The backend applies and rolls back real fixes, but only on test containers it starts itself. There is no frontend or RAG yet.

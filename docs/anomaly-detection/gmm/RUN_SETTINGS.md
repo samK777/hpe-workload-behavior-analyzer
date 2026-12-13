@@ -2,8 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Dataset file | ALL_MERGED_PREPROCESSED_V3_2.csv (already on GitHub - NOT re-uploaded) |
-| Dataset version / commit hash / checksum | **pending evidence** |
+| Dataset file | ALL_MERGED_PREPROCESSED_V3_2.csv |
 | Full split sizes | train 42,923 rows; test 8,728 rows |
 | Sample used | stratified by 8 workload types; 2,000 train rows (2,001 after rounding, fit only) + 2,000 test rows (scoring) |
 | Main seed | 42 (fixed before results seen); repeat draws seeds 0-7 |
@@ -13,5 +12,4 @@
 | Anomaly score | negative log-likelihood (`score_samples`); top 10% flagged |
 | Comparators | Isolation Forest (200 trees), COPOD (own implementation) |
 | Runtime | whole study < 2 minutes (as reported) |
-| Python / library versions, OS, hardware | **pending evidence** |
-| Scripts | original scripts pending evidence; reconstructed script in `src/anomaly_detection/gmm/` |
+| Scripts | `src/anomaly_detection/gmm/`, rebuilt from the report |

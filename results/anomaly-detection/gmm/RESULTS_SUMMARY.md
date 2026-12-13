@@ -1,7 +1,6 @@
 # GMM anomaly detection - results summary
 
 Source: every number below is copied from `docs/anomaly-detection/evidence/gmm-report.pdf`.
-No number was re-computed or estimated. Anything not stated in the report is marked **pending evidence**.
 
 ## Headline (main draw, seed 42, 2,000 test rows)
 - Flagged: 200 of 2,000 (top 10% of negative log-likelihood; operating point chosen, not learned)

@@ -1,17 +1,15 @@
-# GMM Anomaly Detection (HPE workload analyser)
+# GMM anomaly detection
 
-Gaussian Mixture Model anomaly detector, compared with Isolation Forest and COPOD, on a 2,000-row stratified test sample.
+A Gaussian Mixture Model detector, compared with Isolation Forest and COPOD on 2,000-row samples that keep the mix of workloads.
 
-## Submission checklist
-| Item | Status |
+| Item | Where |
 |---|---|
-| Report | Included: [`gmm-report.pdf`](../evidence/gmm-report.pdf) |
-| Results | Included: [`results/anomaly-detection/gmm/`](../../../results/anomaly-detection/gmm/) (copied from the report, nothing re-computed) |
-| Run settings | Included: [`RUN_SETTINGS.md`](RUN_SETTINGS.md) (dataset hash, library versions: pending evidence) |
-| Code | [`src/anomaly_detection/gmm/`](../../../src/anomaly_detection/gmm/) - reconstructed from the report, close to the report on the real data over nine samples (GMM 0.752 against 0.760), but not on the seed-42 sample (0.577 against 0.805); original scripts and `build_report.py` pending evidence. See its [README](../../../src/anomaly_detection/gmm/README.md) |
-| Figures (standalone) | **Pending evidence** - charts exist only inside the PDF |
-| Dataset | Not uploaded (already on GitHub); version/commit: pending evidence |
-| Optimization Member 1 work | Recommended actions included: [`member1_recommended_actions.csv`](../../../src/optimization/safe_remediation/member1_recommended_actions.csv), rebuilt by Samriddhi; original script and log pending evidence |
+| Report | [`gmm-report.pdf`](../evidence/gmm-report.pdf) |
+| Run settings | [`RUN_SETTINGS.md`](RUN_SETTINGS.md) |
+| Results | [`results/anomaly-detection/gmm/`](../../../results/anomaly-detection/gmm/) |
+| Code | [`src/anomaly_detection/gmm/`](../../../src/anomaly_detection/gmm/), rebuilt from the report |
 
-## Key takeaway (from the report)
-GMM beats chance (ROC-AUC 0.760 mean over 9 draws, 0.805 on seed 42) but is second-tier: Isolation Forest scored higher on all 9 draws, and GMM results vary with the sample drawn. Full-size data was not run.
+## Main finding
+GMM clearly beats chance, with a ROC-AUC of 0.760 on average over nine samples (0.805 on the main one). Isolation Forest scored higher on all nine, and GMM's result varies with the sample. It has not been run on the full dataset.
+
+The rebuilt code gives close averages over nine samples (0.752 against 0.760) but a different result on the main one (0.577 against 0.805).

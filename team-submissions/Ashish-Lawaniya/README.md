@@ -28,7 +28,7 @@ Anomaly detection by density (HDBSCAN V3.3), whose labels the root-cause stage i
 
 ## Limits
 - There are no confirmed anomaly labels, so these are flag rates, not accuracy.
-- The sensitivity sweep in the report (16 settings) was run with a separate script that is not uploaded.
+- The sensitivity sweep in the report (16 settings) was run with a separate script that is not in this repository.
 
 ## Run it again
 ```bash

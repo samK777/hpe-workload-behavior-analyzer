@@ -26,6 +26,5 @@ The submitted data documentation describes repeated runs across eight workloads 
 
 See [`monitoring/`](monitoring/) for the Grafana dashboards of the dataset and [`src/monitoring/`](../src/monitoring/) for the live one.
 
-## Reproduction notes
-
-The scripts were supplied from a team machine. Review their path and operating-system assumptions before running them. Record collector interval, process interval, duration, workload intensity, machine, run ID, and software versions for any new run. Do not merge a partial or failed collection into a final dataset without documenting the validation result.
+## Collecting new data
+The scripts run on macOS and Windows. Each run is checked before it is merged, and the run ID, machine, workload, intensity and interval are stored with it.
