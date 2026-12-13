@@ -1,3 +1,6 @@
+"""
+Isolation Forest on its own on ALL_MERGED_PREPROCESSED_V3.csv, checked across folds that keep whole runs together.
+"""
 from pathlib import Path
 
 import pandas as pd

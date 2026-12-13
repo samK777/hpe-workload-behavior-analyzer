@@ -85,7 +85,7 @@ The example's RCA score, workload, machine, timestamp, raw telemetry, provisiona
 
 The Member 2 integration fixture is copied from the `disk_io_heavy` / `high` row in `recommended_settings.csv`. Its predicted success, recovery time, score, and settings are all simulated outputs. The adapter preserves the Member 2 bounds and marks every recommendation as not executed. It also preserves Member 2's distinction between the search algorithm (`method`) and whether the final recommendation came from search or the formula rule (`source`).
 
-The original Member 1 `recommended_actions.csv` was not attached. I rebuilt its 18-row recommendation table from the supplied Member 1 script and Member 2 inputs using the report's 3,600-incident recommendation run and seed 777. The rebuilt table is saved here as `member1_recommended_actions.csv`, and its row-by-row Member 3 review is in `member1_review_summary.json`. The Member 1 report marks all results as simulated and notes that rollback is counted, not acted out. The Member 1 full trial log was not supplied or regenerated.
+The original Member 1 `recommended_actions.csv` is not included. Its 18-row recommendation table was rebuilt from the Member 1 script and Member 2 inputs using the report's 3,600-incident recommendation run and seed 777. The rebuilt table is saved here as `member1_recommended_actions.csv`, and its row-by-row Member 3 review is in `member1_review_summary.json`. The Member 1 report marks all results as simulated and notes that rollback is counted, not acted out. The Member 1 full trial log was not supplied or regenerated.
 
 The current V3.3 RCA output supplies provisional causes and anomaly evidence; it does not contain post-remediation outcomes. The existing collector records system and process metrics, but this prototype does not yet join those time series to V3.3 anomaly records or apply actions to the workload runner.
 
@@ -93,11 +93,10 @@ The current V3.3 RCA output supplies provisional causes and anomaly evidence; it
 
 The `llm_proposal` object is the interface boundary. An LLM may draft `action`, `parameters`, `rationale`, `expected_result`, `rollback`, and `evidence_ids`. It must not provide executable commands. The deterministic validator owns the allowlist and rejects unsupported actions or values, and also checks that the matching projected outcome satisfies all hard limits. In the example, the medium-intensity proposal is rejected because its illustrative projected swap value exceeds the demo recovery envelope; the optimizer selects the low-intensity candidate. No system action is executed. No model provider or credentials were specified, so provider-specific API wiring is intentionally left as a later adapter.
 
-## Next project decisions
+## Next steps
 
-1. Agree with the RCA teammate on a stable input schema and evidence IDs.
-2. Decide the controlled environment and which simulated action can actually be applied and reversed.
-3. Approve hard parameter limits and scenario-specific recovery criteria.
-4. Replace illustrative candidate projections with measurements from repeated controlled trials.
-5. Add the selected LLM provider adapter only after the JSON contract and safety gate are agreed.
-6. Compare the LLM-assisted plan and constrained selection with a simple rule-based baseline; report success, resource use, safety rejections, and rollback outcomes.
+1. Fix the input schema and evidence IDs shared with root-cause analysis.
+2. Set recovery criteria for each scenario.
+3. Replace the illustrative projections with measurements from repeated controlled trials.
+4. Add a language-model adapter behind the same checks.
+5. Compare the result with a simple rule: success, resource use, rejected plans and rollbacks.

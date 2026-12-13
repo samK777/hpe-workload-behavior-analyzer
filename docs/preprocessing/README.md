@@ -11,3 +11,5 @@ Joint work of the whole team; every later stage reads its output. It turns the m
 ```bash
 python src/preprocessing/preprocess.py ALL_MERGED_FINAL.csv ALL_MERGED_PREPROCESSED_V3.csv
 ```
+
+A longer description of the records, features and workloads is in [`data-collection-and-features.pdf`](data-collection-and-features.pdf).

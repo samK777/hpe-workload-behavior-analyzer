@@ -32,7 +32,7 @@ def load_scenarios(force=False):
             raise FileNotFoundError(f"V3 dataset not found at {config.V3_CSV} (set V3_CSV in .env)")
         scen, meta = m2.build_scenarios(str(config.V3_CSV))
         config.SCENARIO_CACHE.write_text(json.dumps({"rows": scen.to_dict("records"), "meta": meta,
-                                                     "source": str(config.V3_CSV)}, indent=1))
+                                                     "source": config.V3_CSV.name}, indent=1))
         _scenarios = (scen, meta)
     return _scenarios
 

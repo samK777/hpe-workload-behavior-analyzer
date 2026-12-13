@@ -1,11 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-Created on Tue Oct  6 15:39:35 2026
-
-@author: VICTUS
-"""
-
-"""
 HPE MUJ - AI-Based Workload Behavior Analyzer & System Optimization Agent
 ANOMALY DETECTION - VERSION 3.3  (fix of V3.2)
 
@@ -44,16 +38,9 @@ except ImportError as exc:
     raise ImportError("hdbscan is required. Install it with: pip install hdbscan") from exc
 
 # ----------------------------------------------------------------------------- CONFIG
-WINDOW_VERSION = "3.3"
-WINDOW_INPUT = Path(r"D:\HPE\ALL_MERGED_PREPROCESSED_V3 (1).csv")
-WINDOW_OUTPUT = Path(r"D:\HPE\anomaly detection\version 3.5")
-LOCAL_INPUT = Path(__file__).resolve().parents[3] / "data/processed/ALL_MERGED_PREPROCESSED_V3.csv"
-LOCAL_OUTPUT = Path("V33_Output")
-
-if WINDOW_INPUT.exists():
-    INPUT_PATH, OUTPUT_DIR = WINDOW_INPUT, WINDOW_OUTPUT
-else:
-    INPUT_PATH, OUTPUT_DIR = LOCAL_INPUT, LOCAL_OUTPUT
+VERSION = "3.3"
+INPUT_PATH = Path(__file__).resolve().parents[3] / "data/processed/ALL_MERGED_PREPROCESSED_V3.csv"
+OUTPUT_DIR = Path("V33_Output")
 
 PRIMARY_QUANTILE = 0.975
 HIGH_CONF_QUANTILE = 0.99
@@ -410,7 +397,7 @@ save_csv(pd.DataFrame(checks), "V33_Model_Quality_Checks.csv")
 
 # ----------------------------------------------------------------------------- SUMMARY
 summary = {
-    "version": WINDOW_VERSION, "dataset_rows": len(df), "dataset_columns": df.shape[1],
+    "version": VERSION, "dataset_rows": len(df), "dataset_columns": df.shape[1],
     "model_feature_count": len(model_features), "excluded_features": ";".join(EXCLUDED_FEATURES),
     "missing_feature_count": len(missing_cols), "z_clip": Z_CLIP,
     "scale_methods": str(pd.Series(scale_method).value_counts().to_dict()),

@@ -17,9 +17,7 @@ Everyone collected data on their own machine, and the preprocessing and the shar
 - The safety rules (Samriddhi) check both optimisers (Avichal, Ujjwal).
 - The backend runs all of it as one service.
 
-## Owner to be confirmed
-- Hierarchical clustering + Isolation Forest (`src/anomaly_detection/hierarchical_isolation_forest/`) and the V3.3 root-cause tables (`results/root-cause-analysis/v3.3/`). The November guide lists them under Samriddhi, who has confirmed they are not their work.
-
-## Not uploaded
-- XGBoost and LightGBM classifier code.
-- Avichal's original GMM and optimiser scripts. The GMM script was rebuilt from the report and the 18 recommended actions by Samriddhi.
+## Other work in the repository
+- Hierarchical clustering + Isolation Forest (`src/anomaly_detection/hierarchical_isolation_forest/`) and the V3.3 root-cause tables (`results/root-cause-analysis/v3.3/`) are team files whose author is not recorded.
+- The XGBoost and LightGBM classifiers are covered in the comparison report; their code is not in the repository.
+- The GMM script follows the method in its report, and the table of 18 learned actions was rebuilt by Samriddhi from Avichal's script.

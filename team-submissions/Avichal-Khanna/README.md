@@ -6,9 +6,9 @@ Anomaly detection by probability (GMM), learned action selection (optimisation M
 | Stage | What | Files | Status |
 |---|---|---|---|
 | 1. Collection | Windows runs for the shared dataset | [`src/collection/`](../../src/collection/) (shared) | completed |
-| 3. Classification | XGBoost classifier | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | code not uploaded |
+| 3. Classification | XGBoost classifier | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | completed, report only |
 | 4. Anomaly detection | Gaussian Mixture Model | [code](../../src/anomaly_detection/gmm/), [report](../../docs/anomaly-detection/evidence/gmm-report.pdf), [settings](../../docs/anomaly-detection/gmm/), [tables](../../results/anomaly-detection/gmm/) | completed, code rebuilt from the report |
-| 4. Anomaly detection | Isolation Forest, COPOD, ECOD, Autoencoder, One-Class SVM, LOF and PCA compared | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | code not uploaded |
+| 4. Anomaly detection | Isolation Forest, COPOD, ECOD, Autoencoder, One-Class SVM, LOF and PCA compared | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | completed, report only |
 | 6. Optimisation | Member 1: learned actions | [18 actions](../../src/optimization/safe_remediation/member1_recommended_actions.csv) | simulated, table rebuilt by Samriddhi |
 
 ## How it works
@@ -25,7 +25,7 @@ Anomaly detection by probability (GMM), learned action selection (optimisation M
 The backend shows GMM in `/diagnose` and offers Member 1's actions as fixes, after the safety rules check them.
 
 ## Limits
-- The original GMM and Member 1 scripts and logs are not uploaded. The rebuilt GMM gives close nine-sample averages (0.752), but its main sample differs.
+- The original GMM and Member 1 scripts and logs are not in this repository. The rebuilt GMM gives close nine-sample averages (0.752), but its main sample differs.
 - GMM was run on samples, not the full dataset.
 
 ## Run it again

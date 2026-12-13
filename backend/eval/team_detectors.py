@@ -1,4 +1,4 @@
-"""How well does each teammate's detector work as an alarm on labelled data?
+"""How well does each of the team's detectors work as an alarm on labelled data?
   laptops : the Windows fault tests in data/fault_test/
   v3_test : the dataset's test split; a fault is any run that is not "normal"
 A detector counts as alarming when it flags 6 of the last 10 readings, the same rule the agent uses. "extra" is what would change

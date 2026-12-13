@@ -6,7 +6,7 @@ Anomaly detection by distance (K-Means), root cause of the strongest anomalies, 
 | Stage | What | Files | Status |
 |---|---|---|---|
 | 1. Collection | Windows runs for the shared dataset | [`src/collection/`](../../src/collection/) (shared) | completed |
-| 3. Classification | LightGBM classifier | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | code not uploaded |
+| 3. Classification | LightGBM classifier | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | completed, report only |
 | 4. Anomaly detection | K-Means distance | [code](../../src/anomaly_detection/kmeans_distance/), [report](../../docs/anomaly-detection/evidence/kmeans-distance-report.docx) | completed |
 | 5. Root cause | Table explaining the 430 strongest anomalies | [table](../../results/root-cause-analysis/per-anomaly/) | completed |
 

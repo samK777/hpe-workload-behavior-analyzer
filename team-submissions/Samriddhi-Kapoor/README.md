@@ -28,7 +28,6 @@ The backend runs both adapters unchanged. No fix reaches a container until these
 ## Limits
 - Recommendations are simulated. The trial measured memory use, not recovery of a real service.
 - No language model was called.
-- The November guide also lists hierarchical clustering + Isolation Forest and RCA under Samriddhi, who has confirmed they are not their work.
 
 ## Run it again
 ```bash

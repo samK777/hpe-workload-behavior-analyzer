@@ -158,8 +158,6 @@ def build_run_plan(workload_types, runs_per_type, seed):
 
 
 def default_output_dir():
-    if platform.system() == "Windows" and os.path.exists("D:\\"):
-        return r"D:\HPE\workload-ai-agent\data\raw"
     return os.path.join(os.path.expanduser("~"), "HPE", "workload-ai-agent", "data", "raw")
 
 

@@ -4,7 +4,7 @@ Generates a PDF version of the Random Forest Workload Report, mirroring the
 published HTML artifact's content and structure (methodology, leakage audit,
 three-model benchmark, per-class results, feature importance, GPU handling,
 libraries, and final verdict) using real numbers from this project's own
-runs (train_classifiers_stratgroupkfold.py, diagnose_inflated_accuracy.py).
+runs (train_classifiers_stratgroupkfold.py, compare_splits.py).
 
 Usage:
   python generate_rf_report_pdf.py
@@ -309,7 +309,7 @@ def build():
         styles["BodyCustom"]))
     story.append(Spacer(1, 10))
     story.append(Paragraph(
-        "Scripts: train_classifiers_stratgroupkfold.py · diagnose_inflated_accuracy.py &nbsp;|&nbsp; "
+        "Scripts: train_classifiers_stratgroupkfold.py · compare_splits.py &nbsp;|&nbsp; "
         "Data: model_evaluation_stratgroupkfold_results.json · inflated_accuracy_diagnosis.json",
         styles["NoteCustom"]))
 
