@@ -61,13 +61,12 @@ Press the button, then **Create codespace**. The first time takes a few minutes,
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/samK777/hpe-workload-behavior-analyzer)
 
 ### 2. On your own computer
-**Windows**, nothing to type:
+**Windows**: one small file does everything.
 
-1. **[Download the project (ZIP)](https://github.com/samK777/hpe-workload-behavior-analyzer/archive/refs/heads/main.zip)**
-2. Right-click the downloaded file and choose *Extract All*.
-3. Open the extracted folder and double-click **`start.bat`**. If Windows blocks it, choose *More info*, then *Run anyway*.
+1. Open **[`start.bat`](https://github.com/samK777/hpe-workload-behavior-analyzer/blob/main/start.bat)** and press the download icon (*Download raw file*).
+2. Double-click the downloaded file. If Windows blocks it, choose *More info*, then *Run anyway*.
 
-If Python is missing, it offers to install it. Then it sets everything up and opens the console.
+It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop.
 
 **Mac or Linux**: paste this line in Terminal. It downloads the project into your home folder, sets everything up and opens the console.
 ```bash
@@ -76,9 +75,9 @@ curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analy
 
 You download and set it up **once**. The first start takes a few minutes.
 
-- **Every time after that:** just double-click `start.bat` (Windows) or `start.command` (Mac) in the project folder. If a Mac blocks it, right-click it and choose *Open*.
+- **Every time after that:** double-click the **Workload Behavior Analyzer** icon on the desktop (Windows), or `start.command` in the project folder (Mac). If a Mac blocks it, right-click it and choose *Open*.
 - **Stop:** press Ctrl+C in its window.
-- **Update**, only when you want a newer version: download the ZIP again on Windows, or paste the same line again on a Mac or Linux.
+- **Update**, only when you want a newer version: double-click the downloaded `start.bat` again on Windows, or paste the same line again on a Mac or Linux.
 - **Prefer one line on Windows?** In PowerShell: `irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex`
 - **Already have the project?** Run `python3 start.py` in its folder (`py start.py` on Windows).
 

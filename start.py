@@ -131,6 +131,20 @@ def quiet(*cmd, seconds=15):
         return False
 
 
+def desktop_icon():
+    """Windows, once: an icon on the desktop, so that nobody has to look for this folder again"""
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Workload Behavior Analyzer.lnk'));"
+              "$s.TargetPath = Join-Path $env:WBA_HOME 'start.bat'; $s.WorkingDirectory = $env:WBA_HOME;"
+              "$s.IconLocation = Join-Path $env:SystemRoot 'System32\\perfmon.exe,0'; $s.Save()")
+    try:
+        made = subprocess.run(["powershell", "-NoProfile", "-Command", script], env={**os.environ, "WBA_HOME": str(ROOT)},
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=60).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        made = False
+    if made:
+        say("Next time, double-click Workload Behavior Analyzer on your desktop")
+
+
 def docker():
     sys.path.insert(0, str(BACKEND / "app/services"))
     import docker_setup
@@ -215,6 +229,8 @@ def main():
         return None if a.no_browser else webbrowser.open(f"http://localhost:{a.port}")
     port = next((p for p in range(a.port, a.port + 20) if free(p)), None) or stop(f"no free port from {a.port}")
 
+    if WINDOWS:
+        once("icon", str(ROOT), True, desktop_icon)
     docker()
     helper = translator()
     env = {"PREPARE_TESTS": "true", **os.environ}
