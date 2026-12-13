@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from .. import config
 from ..db import store
 from ..errors import ApiError
-from . import containers, diagnosis, features, language, telemetry, texts, translator
+from . import containers, diagnosis, docker_setup, features, language, telemetry, texts, translator
 
 log = logging.getLogger("uvicorn.error")
 PARTS = telemetry.RESOURCES
@@ -114,11 +114,24 @@ def _running(at, say):
         try:
             containers.host()
             run = [w for w in containers.list_workloads() if str(w.get("status", "")).lower().startswith("up")]
-        except containers.DockerError:
+        except containers.DockerError as e:
             s["result"] = say("d_no_docker")
+            at.docker_reason = e.reason
             return None
         s["result"] = say("d_tests", n=len(run))
         return run
+
+
+def _no_docker(at, say):
+    """says what is missing, with a button that does it"""
+    missing = at.docker_reason == "not_installed" and not docker_setup.installed()
+    if missing and not docker_setup.installer():
+        return say("get_docker", page=docker_setup.PAGE), [], []
+    can_open = docker_setup.WINDOWS or docker_setup.MAC
+    if not missing and not (can_open and at.docker_reason in ("not_running", "not_installed")):
+        return containers.WHY.get(at.docker_reason) or say("no_docker"), [], []
+    return (say("offer_docker" if missing else "no_docker"), [],
+            [button("docker", say("b_get_docker" if missing else "b_open_docker"), "POST", "/docker/start", {"install": True})])
 
 
 def _load(w, say):
@@ -195,7 +208,7 @@ def programs(u, text, at, say):
 
 def start_load(u, text, at, say):
     if _running(at, say) is None:
-        return say("no_docker"), [], []
+        return _no_docker(at, say)
     kind = u["kind"] or "cpu"
     return say("can_start", load=_load(kind, say)), [], [_start(kind, u["level"] or "high", say)]
 
@@ -203,7 +216,7 @@ def start_load(u, text, at, say):
 def stop_load(u, text, at, say):
     run = _running(at, say)
     if not run:
-        return say("no_docker" if run is None else "none_running"), [], []
+        return _no_docker(at, say) if run is None else (say("none_running"), [], [])
     chosen = [_match(run, u)] if u["kind"] else run
     return say("running", n=len(run)), [], [button("stop", say("b_stop", load=_load(w, say)), "DELETE", f"/workloads/{w['container']}") for w in chosen[:4]]
 
@@ -211,7 +224,7 @@ def stop_load(u, text, at, say):
 def fix(u, text, at, say):
     run = _running(at, say)
     if run is None:
-        return say("no_docker"), [], []
+        return _no_docker(at, say)
     if not run:
         part = "memory" if u["resource"] == "memory" else "cpu"
         top = at.closable(part)
@@ -225,7 +238,7 @@ def fix(u, text, at, say):
 def undo(u, text, at, say):
     run = _running(at, say)
     if run is None:
-        return say("no_docker"), [], []
+        return _no_docker(at, say)
     alive = {w["container"] for w in run}
     last = next((f for f in store.list("fixes", limit=50) if f["status"] == "kept" and f["container"] in alive), None)
     if last is None:

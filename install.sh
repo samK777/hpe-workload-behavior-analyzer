@@ -24,8 +24,6 @@ main() {
     rm -rf "$temp"
   fi
   echo "> Next time, double-click start.command in that folder"
-  # the keyboard instead of the downloaded text, so that questions can be answered
-  if { : < /dev/tty; } 2> /dev/null; then exec bash "$folder/start.command" "$@" < /dev/tty; fi
   exec bash "$folder/start.command" "$@"
 }
 main "$@"

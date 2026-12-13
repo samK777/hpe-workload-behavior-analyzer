@@ -1,6 +1,7 @@
 """Typed questions: what is understood, what is answered, and that asking never changes anything."""
 import os
 import re
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from app import config
 from app.db import store
 from app.main import app
-from app.services import assistant, containers, language, texts, translator
+from app.services import assistant, containers, docker_setup, language, texts, translator
 
 client = TestClient(app)
 BOX = {"container": "aaaaaaaaaaaa", "status": "Up 5 seconds", "kind": "cpu"}
@@ -117,7 +118,7 @@ def test_fixing_your_own_programs_is_never_offered(monkeypatch):
     assert [b["kind"] for b in ask("fix my laptop")["actions"]] == ["start"]
     monkeypatch.setattr(containers, "docker_status", lambda: {"available": False})
     a = ask("fix my laptop")
-    assert a["actions"] == [] and "Docker" in a["answer"]
+    assert all(b["kind"] == "docker" for b in a["actions"]) and "Docker" in a["answer"]
 
 
 def test_off_topic_and_unknown_languages_get_an_honest_answer():
@@ -171,3 +172,39 @@ def test_live_answer_reports_a_failure_as_a_line(monkeypatch):
     monkeypatch.setattr(assistant, "Moment", lambda *a: 1 / 0)
     r = client.post("/ask/live", json={"text": "hi"})
     assert '"internal_error"' in r.text.splitlines()[-1] and "division" not in r.text
+
+
+@pytest.mark.parametrize("there,command,says,label", [
+    (False, ["winget"], "Shall I install", "Install and start Docker"), (True, None, "Shall I start", "Start Docker"), (False, None, "Install it from https", None)])
+def test_without_docker_the_answer_offers_to_get_it(monkeypatch, there, command, says, label):
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": False, "reason": "not_running" if there else "not_installed", "error": ""})
+    monkeypatch.setattr(docker_setup, "installed", lambda: there)
+    monkeypatch.setattr(docker_setup, "installer", lambda: command)
+    monkeypatch.setattr(docker_setup, "MAC", True)                       # on Linux Docker is a system service, so there it only explains
+    monkeypatch.setattr(docker_setup, "set_up", lambda: pytest.fail("asking changed something"))
+    for text in ("fix it", "run a cpu test", "stop the test", "undo the fix"):
+        a = ask(text)
+        assert says in a["answer"] and [b["label"] for b in a["actions"]] == ([label] if label else []), text
+
+
+def test_docker_is_installed_opened_and_waited_for(monkeypatch):
+    done, state = [], {"installed": False, "on": False}
+    monkeypatch.setattr(docker_setup, "installed", lambda: state["installed"])
+    monkeypatch.setattr(docker_setup, "installer", lambda: ["the system's installer"])
+    monkeypatch.setattr(docker_setup, "answers", lambda: state["on"])
+    monkeypatch.setattr(docker_setup, "turn_on", lambda: done.append("open") or state.update(on=True) or SimpleNamespace(poll=lambda: None))
+    monkeypatch.setattr(docker_setup.subprocess, "run", lambda c, **k: done.append(c[0]) or state.update(installed=True))
+    assert docker_setup.set_up() == {"installed": True, "ready": True} and done == ["the system's installer", "open"]
+    assert docker_setup.set_up() == {"installed": True, "ready": True} and len(done) == 2           # nothing twice
+    state.update(on=False)
+    monkeypatch.setattr(docker_setup, "turn_on", lambda: SimpleNamespace(poll=lambda: 1))           # it could not be opened: no long wait
+    assert docker_setup.set_up() == {"installed": True, "ready": False}
+    state.update(installed=False)
+    monkeypatch.setattr(docker_setup.subprocess, "run", lambda c, **k: None)                        # refused, or no internet
+    assert docker_setup.set_up() == {"installed": False, "ready": False}
+
+
+def test_docker_is_never_installed_without_a_yes(monkeypatch):
+    monkeypatch.setattr(docker_setup, "set_up", lambda: pytest.fail("installed without a yes"))
+    for body in ({}, {"install": False}, {"install": True, "command": "x"}):
+        assert client.post("/docker/start", json=body).status_code == 422

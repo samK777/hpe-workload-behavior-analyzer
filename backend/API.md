@@ -99,7 +99,7 @@ Always the same shape, with a normal HTTP status:
  "steps": [{"n": 0, "text": "Understanding your question", "result": "Our language model reads it as: is something wrong? (97% sure)"}],
  "examples": [], "translator": {"available": true, "model": "qwen2.5:7b", "note": null}, "simulated": false}
 ```
-Show each item of `actions` as a button and send exactly its `method`, `path` and `body` when it is pressed. `kind` is `start`, `stop`, `fix` or `undo`.
+Show each item of `actions` as a button and send exactly its `method`, `path` and `body` when it is pressed. `kind` is `start`, `stop`, `fix`, `undo` or `docker`.
 `language` is the language of `answer`; `answer_english` is set when Qwen translated it. `understood.intent` is null when the sentence was not understood.
 
 ### This machine
@@ -146,6 +146,7 @@ Real fixes are only made on Docker containers the agent started itself, never on
 | Endpoint | Does |
 |---|---|
 | `GET /workloads` | the agent's containers |
+| `POST /docker/start` | after the person agreed, `{"install": true}`: installs Docker when it is missing, opens it and waits. A job; its result has `installed` and `ready` |
 | `POST /workloads` | start one: `{"kind": "cpu", "intensity": "high"}`. Kinds: cpu, memory, disk, network, bursty, stress, normal. The very first start takes a minute or two |
 | `DELETE /workloads/{container}` | stop and remove it |
 | `GET /workloads/{container}/stress` | measured stress, 3 to 5 s |

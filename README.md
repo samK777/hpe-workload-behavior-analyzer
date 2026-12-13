@@ -53,7 +53,7 @@ There are two ways. Both open the same console, and neither needs keys.
 |---|---|---|
 | You need | a free GitHub account | [Python](https://www.python.org/downloads/release/python-31210/) 3.10 to 3.13 |
 | It watches | a machine GitHub lends you | your own computer |
-| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop); the first start offers to install it |
+| Tests and fixes | ready to use | need [Docker Desktop](https://www.docker.com/products/docker-desktop). If it is missing, the console offers to install it |
 
 ### 1. In the browser
 Press the button, then **Create codespace**. The first time takes a few minutes, because GitHub prepares a new machine. The console then opens by itself. Open the same codespace again next time, and it starts much faster.
@@ -61,23 +61,24 @@ Press the button, then **Create codespace**. The first time takes a few minutes,
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/samK777/hpe-workload-behavior-analyzer)
 
 ### 2. On your own computer
-Paste one line. It downloads the project into your home folder, sets everything up and opens the console. If Python is missing, it opens the official download page.
+**Windows**: one small file does everything.
 
-**Mac or Linux**, in Terminal:
+1. Open **[`start.bat`](https://github.com/samK777/hpe-workload-behavior-analyzer/blob/main/start.bat)** and press the download icon (*Download raw file*).
+2. Double-click the downloaded file. If Windows blocks it, choose *More info*, then *Run anyway*.
+
+It downloads the project, offers to install Python if it is missing, sets everything up, opens the console and puts an icon on the desktop.
+
+**Mac or Linux**: paste this line in Terminal. It downloads the project into your home folder, sets everything up and opens the console.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.sh | bash
 ```
-**Windows**, in PowerShell:
-```powershell
-irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex
-```
-Or without typing: open [`start.bat`](start.bat), press *Download raw file* and double-click the downloaded file.
 
-The first start takes a few minutes.
+You download and set it up **once**. The first start takes a few minutes.
 
-- **Next time:** double-click `start.command` (Mac) or `start.bat` (Windows) in the `hpe-workload-behavior-analyzer` folder. If the system blocks it: on a Mac, right-click it and choose *Open*; on Windows, *More info*, then *Run anyway*.
+- **Every time after that:** double-click the **Workload Behavior Analyzer** icon on the desktop (Windows), or `start.command` in the project folder (Mac). If a Mac blocks it, right-click it and choose *Open*.
 - **Stop:** press Ctrl+C in its window.
-- **Update:** paste the same line again.
+- **Update**, only when you want a newer version: double-click the downloaded `start.bat` again on Windows, or paste the same line again on a Mac or Linux.
+- **Prefer one line on Windows?** In PowerShell: `irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/install.ps1 | iex`
 - **Already have the project?** Run `python3 start.py` in its folder (`py start.py` on Windows).
 
 [Ollama](https://ollama.com/download) is optional and adds questions in more languages, through the Qwen model. If something goes wrong, the console says what happened in plain words, tries again by itself where that is safe, and otherwise shows a **Try again** button.

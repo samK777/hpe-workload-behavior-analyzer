@@ -1,10 +1,12 @@
+import threading
+
 from fastapi import APIRouter, HTTPException, Query
 
-from .. import config
+from .. import config, jobs
 from ..db import store
 from ..errors import ApiError
-from ..models import FixRequest, IncidentRequest, ModeRequest, RollbackRequest, WorkloadRequest
-from ..services import containers, remediation, safety, telemetry
+from ..models import DockerRequest, FixRequest, IncidentRequest, ModeRequest, RollbackRequest, WorkloadRequest
+from ..services import containers, docker_setup, remediation, safety, telemetry
 from ..services.watcher import watcher
 
 router = APIRouter()
@@ -12,6 +14,19 @@ Limit = Query(50, ge=1, le=500)
 
 
 # ------------------------------------------------------------------ test workloads
+@router.post("/docker/start", status_code=202, tags=["workloads"])
+def start_docker(req: DockerRequest):
+    """install Docker when it is missing (winget on Windows, Homebrew on a Mac), open it and wait until it is ready. Only after the
+    person agreed. The job's result says `installed` and `ready`."""
+    def work(p, progress):
+        out = docker_setup.set_up()
+        if out["ready"]:
+            threading.Thread(target=containers.prepare, args=(1,), daemon=True, name="prepare").start()
+        return out
+    job = jobs.submit("docker", {}, work, simulated=False)
+    return {"job_id": job["id"], "poll": f"/jobs/{job['id']}"}
+
+
 @router.get("/workloads", tags=["workloads"])
 def workloads():
     """the agent's own containers"""
