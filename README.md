@@ -26,8 +26,8 @@ flowchart LR
 4. **Spot unusual behaviour.** Seven methods look for readings that do not fit. Each has its own idea of "unusual": far from its group (K-Means distance), in a very small group (cluster size), in a thin area (HDBSCAN), unlikely (GMM), last to join a group (dendrogram), or easy to separate (Isolation Forest, COPOD).
 5. **Explain the cause.** Each anomaly is compared with normal readings from a similar situation. The readings furthest from normal are the lead to follow.
 6. **Choose a fix.** A fix is six settings: limits on CPU, memory, disk and network, the number of workers, and priority. One optimiser learns which ready-made action suits a problem; the other searches for the exact settings.
-7. **Check it is safe.** Safety rules test every fix against hard limits and turn back any with less than an 80% predicted chance of recovery. Those wait for a person. The app remembers the result, so next time it can use the gentlest safe fix that worked on this computer.
-8. **Apply and measure.** The backend sets the limits, measures again, and puts everything back if the machine does not recover.
+7. **Check it is safe.** Safety rules test every fix against hard limits and turn back any with less than an 80% predicted chance of recovery. Those wait for a person.
+8. **Apply and measure.** The backend sets the limits, measures again, and puts everything back if the machine does not recover. The app remembers the result, so next time it can use the gentlest safe fix that worked on this computer.
 
 The [`backend/`](backend/) joins all of this into one service, and the [`frontend/`](frontend/) is its console: live charts, incidents, fixes, and a page where you ask questions in plain words.
 
