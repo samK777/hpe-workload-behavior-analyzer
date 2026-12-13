@@ -22,6 +22,9 @@ flowchart TB
         N --> O{Recovered?}
         O -- yes --> P[Keep]
         O -- no --> Q[Undo]
+        R[A typed question] --> S[Language model: what is wanted?]
+        S --> I
+        S -. a button .-> K
     end
     C --> I
     D --> I
@@ -40,6 +43,8 @@ flowchart TB
 | Finding a fix | learned actions and the settings search | `optimiser.py` |
 | Safety | hard limits and the 80% predicted-recovery rule | `safety.py` |
 | Applying and undoing | Docker limits, measured before and after | `containers.py`, `remediation.py` |
+| Questions in plain words | a small language model trained on example sentences; it knows English, Hindi and Hinglish | `language.py`, `assistant.py`, `texts.py` |
+| Other languages (optional) | Qwen 2.5 on this computer, through Ollama | `translator.py` |
 | History | Supabase, or memory when no key is set | `backend/app/db.py` |
 
 The service loads the scripts in `src/` directly, so there is one copy of each method. Its tests run on Linux and Windows for every change.
@@ -48,7 +53,9 @@ The service loads the scripts in `src/` directly, so there is one copy of each m
 - **Classification and anomaly detection are separate.** One says what kind of load this is, the other whether it looks unusual.
 - **Safety comes before every fix.** A fix that does not pass is never applied, and a person decides.
 - **Every fix can be undone.** The earlier limits are saved first and restored if stress does not fall.
+- **Asking never changes anything.** A question returns an answer and, when there is something to do, a button. A misunderstood sentence cannot start or fix anything.
+- **The translator decides nothing.** Qwen only handles words. What is wrong comes from measurements and the team's models, and a translation that changes a number is thrown away.
 - **Only its own containers.** The service never changes other programs on the machine.
 
 ## Next
-A frontend on the [API](../backend/API.md), recovery tests on real applications, and login for use beyond one computer.
+Recovery tests on real applications, and a login for use beyond one computer.

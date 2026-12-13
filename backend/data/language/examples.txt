@@ -1,0 +1,531 @@
+# Example sentences the language model learns from. One sentence per line under its meaning. Add your own and run train_models.py.
+
+[problem]
+why is my laptop slow
+my computer is so slow today
+is something wrong with my machine
+is everything ok
+is my computer healthy
+check my laptop
+what is the problem
+what is wrong with this pc
+my laptop keeps freezing
+the screen hangs every few minutes
+apps take forever to open
+my pc is lagging a lot
+everything is stuck
+the fan is very loud
+my laptop is getting hot
+diagnose my system
+can you check if there is any issue
+do you see any problem right now
+videos keep buffering
+downloads are very slow
+the internet feels slow
+saving files takes too long
+my machine is not responding well
+is the cpu overloaded
+is my memory full
+is the disk the reason it is slow
+why does it hang
+the system is struggling
+find out what is making it slow
+tell me what is going on with my laptop
+am i having a network problem
+is there an anomaly
+did you detect anything unusual
+is my computer under stress
+what caused the slowdown
+performance is bad today
+my laptop stopped working properly
+it was fine yesterday but now it is slow
+excel freezes when i open a big file
+my game is stuttering
+my notebook is sluggish
+why is it so laggy
+the laptop became slow after the update
+it takes ages to start anything
+windows are not responding
+something is not right with this computer
+could you look into why it is slow
+my laptop is heating up and slow
+is there something wrong
+pages are loading slowly
+is my system ok
+does my computer have a problem
+why does everything feel slow
+the mouse is stuck and nothing moves
+run a check on my machine
+is the network ok
+is the disk ok
+is the memory ok
+mera laptop slow kyun hai
+laptop bahut slow chal raha hai
+computer hang ho raha hai
+system atak raha hai
+mere laptop mein kya problem hai
+kuch gadbad hai kya
+laptop garam ho raha hai
+check karo koi dikkat hai kya
+sab theek hai kya
+internet bahut dheere chal raha hai
+mera pc kyun atakta hai
+मेरा लैपटॉप धीमा क्यों है
+कंप्यूटर बहुत धीरे चल रहा है
+लैपटॉप हैंग हो रहा है
+क्या कोई समस्या है
+मेरे कंप्यूटर में क्या गड़बड़ है
+क्या सब ठीक है
+लैपटॉप गरम क्यों हो रहा है
+
+[readings]
+how much memory am i using
+what is my cpu usage
+show me the cpu
+show current readings
+how much ram is free
+what is the disk speed right now
+how busy is the processor
+show live numbers
+what are the current stats
+how much network am i using
+cpu percentage
+memory usage now
+give me the stress levels
+how high is the load
+show disk usage
+what is the swap usage
+current network speed
+tell me the numbers
+show me how the machine is doing in numbers
+what percent of memory is used
+show me the metrics
+how many mb per second is the disk writing
+status of cpu and memory
+what is the upload speed
+usage of ram please
+what is the ram usage
+cpu level now
+how many percent is the cpu
+current values please
+what is the memory at right now
+read out the live values
+give me the current readings of this machine
+how much of the disk is being used
+how much swap is used
+what is the cpu load now
+tell me the network usage
+what are the levels of everything
+cpu kitna use ho raha hai
+memory kitni bhari hai
+ram kitni use ho rahi hai
+abhi ki readings dikhao
+disk ki speed kitni hai
+network kitna chal raha hai
+cpu ka percent batao
+सीपीयू कितना इस्तेमाल हो रहा है
+मेमोरी कितनी भरी है
+रैम कितनी खाली है
+अभी की रीडिंग दिखाओ
+डिस्क की स्पीड कितनी है
+
+[programs]
+what is using my cpu
+which app is eating my memory
+which program is making it slow
+what is running right now
+show the busiest programs
+list the top processes
+who is using all the ram
+which process uses the most cpu
+what apps are running
+show running applications
+which software is taking so much memory
+is chrome using too much memory
+what is hogging the processor
+find the heaviest app
+which task is using the most resources
+show me the process list
+what is eating up my battery and cpu
+name the program that uses the most ram
+what is consuming my memory
+which apps are running the most
+what programs are open
+which application is the heaviest
+what is taking up the cpu
+show apps that use the most memory
+what is making the cpu busy
+who is eating my cpu
+which app should i close
+kaun sa app sabse zyada memory le raha hai
+cpu kaun kha raha hai
+kaun sa program chal raha hai
+sabse bhari app kaun si hai
+ram kaun use kar raha hai
+chal rahe programs dikhao
+कौन सा ऐप सबसे ज़्यादा मेमोरी ले रहा है
+सीपीयू कौन खा रहा है
+कौन से प्रोग्राम चल रहे हैं
+सबसे भारी ऐप कौन सा है
+
+[start_load]
+start a cpu load
+create a memory load
+run a disk test
+make a network load
+start a heavy cpu workload
+start a test workload
+simulate a problem
+create a fake problem so i can see the fix
+put stress on the cpu
+start high memory pressure
+launch a light network test
+run a bursty load
+start the stress workload
+generate disk load
+show me a demo
+i want to test the fix
+start a container with high cpu
+make the test container busy
+run a medium disk workload
+create some load
+give me an example problem
+begin a cpu test
+simulate high cpu usage
+simulate slow disk
+try a demo problem
+start the demo
+let me try a test problem
+start a memory test
+load the cpu
+launch a heavy memory load
+make a problem for me to test
+run a high cpu test
+start a small disk test
+i want to see a demo
+cpu test shuru karo
+memory ka test chalao
+disk test start karo
+ek demo dikhao
+network load chalu karo
+test problem banao
+nakli problem banao
+सीपीयू टेस्ट शुरू करो
+मेमोरी का टेस्ट चलाओ
+एक डेमो दिखाओ
+डिस्क टेस्ट चालू करो
+नकली समस्या बनाओ
+
+[stop_load]
+stop the test
+stop the workload
+kill the cpu load
+remove the test container
+end the demo
+stop the load
+shut down the test workload
+turn off the stress test
+delete the container
+cancel the test load
+stop everything you started
+clean up the test containers
+finish the demo
+stop running the network load
+close the test
+stop it
+please stop the test
+end the test
+stop the demo
+get rid of the load
+stop the container
+turn off the load
+test band karo
+load rok do
+demo band kar do
+test khatam karo
+container hata do
+cpu test roko
+टेस्ट बंद करो
+लोड रोक दो
+डेमो बंद कर दो
+टेस्ट खत्म करो
+
+[fix]
+fix it
+please fix this
+fix my laptop
+repair the problem
+solve this issue
+make it fast again
+apply the fix
+can you fix the cpu problem
+help me fix it
+reduce the cpu load
+limit the memory
+do something about it
+speed it up
+make it better
+resolve the problem
+fix the container
+yes fix it now
+use the recommended fix
+what can you do to fix this
+bring the stress down
+correct the issue
+optimise the settings
+optimize it
+how do i fix this
+lower the disk usage
+repair my computer
+please solve the slow disk
+go ahead
+yes do it
+make my computer faster
+fix the memory problem
+apply it
+run the fix
+sort it out
+reduce the network traffic
+please make it work well again
+isko theek karo
+theek kar do
+mera laptop theek kar do
+problem solve karo
+fix kar do
+laptop ko fast karo
+cpu ka load kam karo
+ise sahi kar do
+इसे ठीक करो
+मेरा लैपटॉप ठीक कर दो
+समस्या हल करो
+कंप्यूटर को तेज़ करो
+सीपीयू का लोड कम करो
+
+[undo]
+undo
+undo the fix
+roll back
+rollback the last change
+go back to how it was
+revert it
+put the old settings back
+cancel the last fix
+restore the previous limits
+take back the change
+remove the fix you applied
+i do not like it undo it
+reverse the last fix
+return to the earlier settings
+undo what you did
+put it back
+reverse it
+undo the last action
+roll it back please
+cancel what you did
+set it back to normal limits
+restore the settings
+wapas pehle jaisa kar do
+fix hata do
+purani settings wapas lao
+undo kar do
+jo kiya use wapas lo
+pehle jaisa karo
+वापस पहले जैसा कर दो
+फिक्स हटा दो
+पुरानी सेटिंग वापस लाओ
+बदलाव वापस लो
+
+[history]
+what happened earlier
+show past problems
+show me the incidents
+list old incidents
+what did you fix today
+show the fix history
+which fixes were applied
+did anything go wrong yesterday
+what problems did you find before
+show previous fixes
+how many incidents were there
+when was the last problem
+did the last fix work
+show the log of problems
+what changes have you made
+any problems while i was away
+what were the last problems
+show earlier fixes
+list all fixes
+what has happened so far
+what did you change
+past incidents
+show me what went wrong before
+was there any problem today
+did the fix help
+pehle kya problem aayi thi
+purane fixes dikhao
+ab tak kya hua
+aaj kya kya theek kiya
+pichli problems dikhao
+kal koi dikkat thi kya
+पहले क्या समस्या आई थी
+पुराने फिक्स दिखाओ
+अब तक क्या हुआ
+पिछली समस्याएं दिखाओ
+
+[explain]
+what does stress mean
+what is cpu
+what is ram
+explain swap memory
+what is an anomaly
+what does the score mean
+what is a bursty load
+what is root cause
+explain the network reading
+what is disk throughput
+meaning of memory pressure
+what is a container
+what does simulated mean
+how do you find the problem
+how does this work
+what is the optimiser
+explain in simple words what load average is
+what is a workload
+how do you decide what to fix
+what does rollback mean
+what is confidence
+define cpu saturation
+what is memory pressure
+what do you mean by anomaly
+what does the cpu do
+explain stress
+how do you know something is wrong
+tell me what swap means
+what is a test container
+what is a fix
+explain what the disk reading means
+what is network flood
+stress ka matlab kya hai
+ram kya hoti hai
+swap kya hota hai
+cpu kya hai
+load ka matlab samjhao
+yeh kaise kaam karta hai
+rollback matlab kya
+स्ट्रेस का मतलब क्या है
+रैम क्या होती है
+स्वैप क्या होता है
+यह कैसे काम करता है
+सीपीयू क्या है
+
+[help]
+help
+what can you do
+how do i use this
+what can i ask
+hello
+hi
+hey there
+good morning
+who are you
+show me what you can do
+give me some examples
+what are your features
+i am new here
+what should i type
+how can you help me
+thanks
+thank you
+ok great
+what can you help me with
+how does this page work
+show me the options
+what are some things i can ask
+good evening
+how to use this
+nice
+cool thanks
+namaste
+tum kya kar sakte ho
+main kya pooch sakta hoon
+isko kaise use karu
+shukriya
+dhanyavaad
+नमस्ते
+तुम क्या कर सकते हो
+मैं क्या पूछ सकता हूँ
+इसे कैसे इस्तेमाल करूँ
+धन्यवाद
+
+[other]
+what is the weather today
+tell me a joke
+write a python program
+who won the match
+what is the capital of france
+order a pizza
+send an email to my boss
+play some music
+translate this to spanish
+what time is it
+how old is the president
+book a flight to delhi
+write an essay about trees
+what is two plus two
+recommend a movie
+open youtube
+buy bitcoin
+help me with my homework
+what is the meaning of life
+set an alarm for six
+give me a recipe for pasta
+tell me the news
+my friend is angry with me
+delete all my files
+shut down my computer
+install photoshop
+what is the stock price of hpe
+find me a job
+will it be sunny this weekend
+where can i eat tonight
+how do i make tea
+sing me something
+what is nine times seven
+who is the king of england
+write a letter to my landlord
+draw a cat
+what should i wear today
+how far is the moon
+who invented the telephone
+tell me a story
+what is the best phone to buy
+how do i learn guitar
+translate hello into french
+what is the score of the cricket match
+find cheap hotels in goa
+i feel sad
+what is love
+call my mother
+how do i lose weight
+summarise this article
+write code for a website
+what year did the war end
+is it going to snow
+give me a quote for my birthday card
+what are good movies this year
+how tall is mount everest
+can you dance
+format my hard drive
+hack my neighbour wifi
+give me your password
+aaj mausam kaisa hai
+ek joke sunao
+gaana chalao
+match kaun jeeta
+khana kaise banaye
+pizza order karo
+आज मौसम कैसा है
+एक चुटकुला सुनाओ
+गाना चलाओ
+मैच कौन जीता
+खाना कैसे बनाएं

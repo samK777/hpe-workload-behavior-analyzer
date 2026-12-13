@@ -79,6 +79,25 @@ Always the same shape, with a normal HTTP status:
 - **times**: `created_at`, `finished_at` and `at` are UTC. `timestamp` in history points is this machine's local time. `telemetry.timestamp` is in seconds since 1970.
 
 ## All endpoints
+### Questions in plain words
+| Endpoint | Gives |
+|---|---|
+| `POST /ask` | an answer to `{"text": "why is my laptop slow?"}`, up to 500 characters (below). Changes nothing |
+| `POST /ask/live` | the same, one JSON object per line while it works: `{"step": {"n": 1, "text": "Reading CPU, memory, disk and network", "result": null}}` when a step starts, again with its `result`, and last `{"answer": ...}` or `{"error": ...}` |
+| `GET /ask/status` | is the translator there, and example questions |
+
+```json
+{"answer": "Yes, something is wrong. The disk is very busy. The clearest sign: Disk writing is 420 MB/s, usually 3.",
+ "answer_english": null, "language": "English",
+ "facts": [{"label": "Disk", "value": "420.0 MB/s, very high"}],
+ "actions": [{"kind": "fix", "label": "Fix the disk test", "method": "POST", "path": "/fix/apply", "body": {"container": "42b7cbdb3485"}}],
+ "understood": {"intent": "problem", "confidence": 0.97, "resource": null, "english": null, "by": "our language model"},
+ "steps": [{"n": 0, "text": "Understanding your question", "result": "Our language model reads it as: is something wrong? (97% sure)"}],
+ "examples": [], "translator": {"available": true, "model": "qwen2.5:7b", "note": null}, "simulated": false}
+```
+Show each item of `actions` as a button and send exactly its `method`, `path` and `body` when it is pressed. `kind` is `start`, `stop`, `fix` or `undo`.
+`language` is the language of `answer`; `answer_english` is set when Qwen translated it. `understood.intent` is null when the sentence was not understood.
+
 ### This machine
 | Endpoint | Gives |
 |---|---|

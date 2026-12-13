@@ -23,7 +23,7 @@ export default function Telemetry() {
     { key: 'cpu', title: 'CPU', now: t && `${num(t.cpu_percent, 1)}%`, max: 100 },
     { key: 'memory', title: 'Memory and swap', now: t && `${num(t.memory_percent, 1)}%`, max: 100 },
     { key: 'disk', title: 'Disk throughput', now: t && `${num(t.disk_read_mbps + t.disk_write_mbps, 1)} MB/s` },
-    { key: 'network', title: 'Network throughput', now: t && `${num(t.network_mbps, 2)} Mbit/s` },
+    { key: 'network', title: 'Network throughput', now: t && `${num(t.network_mbps, 2)} MB/s` },
   ];
 
   return (
@@ -108,7 +108,7 @@ export default function Telemetry() {
               </dd>
               <dt>Network</dt>
               <dd className="mono">
-                {num(t.network_mbps, 3)} Mbit/s · {num(t.network_packets_per_s, 0)} packets/s
+                {num(t.network_mbps, 3)} MB/s · {num(t.network_packets_per_s, 0)} packets/s
               </dd>
               <dt>Processes</dt>
               <dd className="mono">{t.process_count}</dd>

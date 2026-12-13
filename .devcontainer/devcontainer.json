@@ -1,0 +1,13 @@
+{
+  "name": "HPE Workload Behavior Analyzer",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  "onCreateCommand": "python3 start.py --prepare",
+  "postAttachCommand": "python3 start.py --no-browser",
+  "forwardPorts": [8000],
+  "portsAttributes": { "8000": { "label": "Console", "onAutoForward": "openBrowser" } }
+}

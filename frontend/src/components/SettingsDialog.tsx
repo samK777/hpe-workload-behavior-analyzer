@@ -45,7 +45,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <button
               className="btn"
               onClick={() => {
-                connection.set(true);
+                connection.set(true, true);
                 qc.invalidateQueries();
                 onClose();
               }}

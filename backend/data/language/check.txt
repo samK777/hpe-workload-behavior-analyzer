@@ -1,0 +1,154 @@
+# Sentences the language model is never trained on. They are only used to measure it.
+
+[problem]
+this thing is crawling, what's up with it?
+hey my notebook has become really sluggish
+everything freezes whenever i work
+can you look at my system and see if it's alright
+something feels off with the computer
+why has it been hanging since morning
+the laptop feels like an oven
+pages load very slowly
+is anything abnormal at the moment
+my pc lags when i type
+my desktop has been acting weird
+could there be an issue with my storage
+why do programs crash so often
+my machine is unbearably slow since lunch
+tell me if my laptop is in good condition
+yaar mera computer itna slow kyu ho gaya
+laptop baar baar hang hota hai
+kya mere system mein koi dikkat hai
+मेरा कंप्यूटर बार बार अटक जाता है
+लैपटॉप इतना धीमा क्यों चल रहा है
+
+[readings]
+what's the ram at
+cpu usage please
+how full is memory currently
+give me today's live values
+how fast is the disk writing at the moment
+show network speed
+what level is the stress at
+tell me how much processor is in use
+i'd like to see the cpu number
+how many megabytes does the disk move per second
+what percentage is the swap at
+display the present readings
+batao memory kitni use ho rahi hai abhi
+cpu kitne percent par hai
+अभी सीपीयू कितने प्रतिशत पर है
+
+[programs]
+which application takes the most memory
+what's consuming all my cpu
+top apps right now
+what software is running at the moment
+which programs are the heaviest
+what process is using up the ram
+tell me the app that is slowing things down
+what's running in the background
+who takes most of my processor
+sabse zyada ram kaun sa app kha raha hai
+मेमोरी सबसे ज़्यादा कौन ले रहा है
+
+[start_load]
+please start a memory test
+spin up a heavy disk load
+can you simulate a cpu problem for me
+let me see a demo with network traffic
+launch a stress test
+make a sample problem
+kick off a light cpu test
+i'd like to see an example with high memory
+fire up a network workload
+ek memory test chalu kar do
+डिस्क का टेस्ट शुरू कर दो
+
+[stop_load]
+please stop the cpu test
+end the test workload now
+get rid of the test container
+stop that demo load
+turn the workload off
+halt the workload
+please finish the memory test
+ab test rok do
+यह टेस्ट बंद कर दो
+
+[fix]
+could you repair it
+please make my system fast again
+go ahead and fix the memory problem
+sort this out
+bring down the cpu usage
+apply your solution
+can you make the disk less busy
+please take care of this problem
+get my laptop running smoothly again
+please ise jaldi theek karo
+इस समस्या को ठीक कर दो
+
+[undo]
+put it back the way it was
+please reverse that change
+undo your last action
+roll that fix back
+restore the old settings
+i changed my mind, revert the fix
+bring back the earlier limits
+settings pehle jaisi kar do
+सेटिंग पहले जैसी कर दो
+
+[history]
+what issues did you see earlier today
+list the fixes you have done
+show me earlier incidents
+was there a problem last night
+did your previous fix help
+tell me about the last few incidents
+which changes did you make this week
+pehle kaun si problem hui thi
+पहले कौन सी समस्याएं हुई थीं
+
+[explain]
+what do you mean by stress
+can you explain what ram is
+what is meant by rollback
+how do you detect problems
+what's a bursty workload
+what does memory pressure mean
+what exactly is an incident
+help me understand what load means
+how did you reach this diagnosis
+memory ka matlab batao
+लोड का मतलब क्या होता है
+
+[help]
+hi there
+what are you able to do
+how should i use this page
+what kind of questions can i ask
+thanks a lot
+hey, what is this
+give me ideas for questions
+aap meri kya madad kar sakte ho
+आप क्या क्या कर सकते हैं
+
+[other]
+will it rain tomorrow
+write me a poem
+who is the prime minister
+what's a good restaurant nearby
+how do i cook rice
+sing a song
+what is 12 times 9
+which team won the world cup
+how do i fix my bicycle
+what is the price of gold
+help me plan a birthday party
+tell me about dinosaurs
+can you book a taxi
+write a song about summer
+kal baarish hogi kya
+मुझे एक कहानी सुनाओ

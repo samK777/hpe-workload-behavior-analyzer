@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Siren } from 'lucide-react';
 import { useHistory, useOptions, useOverview } from '../api/hooks';
 import { StressGauges, TimeChart } from '../components/charts';
@@ -32,6 +33,7 @@ export default function Overview() {
       <ErrorNote error={error} />
 
       <div className="stack">
+        <AskBox />
         {/* Diagnosis banner */}
         {isLoading ? (
           <Skeleton h={84} />
@@ -83,7 +85,7 @@ export default function Overview() {
               cpu: `${num(t.cpu_percent, 1)}% · ${t.cpu_count} cores · load ${num(t.load_avg_1m, 2)}`,
               memory: `${num(t.memory_percent, 1)}% · ${num(t.memory_used_gb, 2)} GB · swap ${num(t.swap_percent, 1)}%`,
               disk: `Read ${num(t.disk_read_mbps, 1)} · write ${num(t.disk_write_mbps, 1)} MB/s`,
-              network: `${num(t.network_mbps, 2)} Mbit/s · ${num(t.network_packets_per_s, 0)} pkt/s`,
+              network: `${num(t.network_mbps, 2)} MB/s · ${num(t.network_packets_per_s, 0)} pkt/s`,
             }
           }
         />
@@ -259,5 +261,28 @@ export default function Overview() {
         </div>
       </div>
     </>
+  );
+}
+
+function AskBox() {
+  const [q, setQ] = useState('');
+  const go = useNavigate();
+  return (
+    <form
+      className="card chat-form"
+     
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (q.trim()) go(`/ask?q=${encodeURIComponent(q.trim())}`);
+      }}
+    >
+      <label htmlFor="ask-home" className="sr-only">
+        Ask about this computer
+      </label>
+      <input id="ask-home" className="input" maxLength={500} autoComplete="off" placeholder="Ask in plain words: why is my laptop slow?" value={q} onChange={(e) => setQ(e.target.value)} />
+      <button className="btn primary" type="submit" disabled={!q.trim()}>
+        Ask
+      </button>
+    </form>
   );
 }

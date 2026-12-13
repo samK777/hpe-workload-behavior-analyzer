@@ -1,0 +1,56 @@
+name: One-command start
+# what a new user does: python start.py, on every system, with nothing installed but Python
+on:
+  pull_request:
+    paths: ["start.py", ".devcontainer/**", "frontend/**", "backend/**", "src/**", ".github/workflows/start.yml"]
+  push:
+    branches: [main]
+    paths: ["start.py", ".devcontainer/**", "frontend/**", "backend/**", "src/**"]
+permissions:
+  contents: read
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python start.py --prepare
+      - name: Start it, open the console and ask a question
+        shell: bash
+        run: |
+          python start.py --no-browser &
+          for i in $(seq 90); do curl -sf localhost:8000/health && break; sleep 2; done
+          sleep 12
+          curl -sf localhost:8000/ | grep -q 'id="root"'
+          for q in "why is my laptop slow?" "mera laptop slow kyun hai"; do
+            curl -sf localhost:8000/ask -H 'Content-Type: application/json' -d "{\"text\": \"$q\"}" | tee answer.json; echo
+            grep -q '"intent":"problem"' answer.json
+          done
+      - name: Check the code style of the console
+        working-directory: frontend
+        run: npm run lint
+
+  browser-version:                       # the machine GitHub Codespaces opens, with a real test load and a real fix
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx --yes @devcontainers/cli up --workspace-folder . --skip-post-attach
+      - name: Start it, break something, fix it
+        run: |
+          npx --yes @devcontainers/cli exec --workspace-folder . bash -c '
+            set -e
+            python3 start.py --no-browser &
+            for i in $(seq 90); do curl -sf localhost:8000/health && break; sleep 2; done
+            post() { curl -sf "localhost:8000$1" -H "Content-Type: application/json" -d "$2"; }
+            box=$(post /workloads "{\"kind\": \"cpu\", \"intensity\": \"high\"}" | python3 -c "import json, sys; print(json.load(sys.stdin)[\"container\"])")
+            sleep 10
+            job=$(post /fix/apply "{\"container\": \"$box\"}" | python3 -c "import json, sys; print(json.load(sys.stdin)[\"job_id\"])")
+            for i in $(seq 90); do curl -sf localhost:8000/jobs/$job > job.json; grep -qE "\"status\":\"(done|failed)\"" job.json && break; sleep 2; done
+            cat job.json; grep -q "\"recovered\":true" job.json'

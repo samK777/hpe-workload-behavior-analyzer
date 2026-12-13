@@ -1,7 +1,9 @@
 # Backend: HPE Workload Analyser
 
 FastAPI service that watches a machine, says what is wrong and why, finds a fix, applies it and rolls it back if it does not help.
-Every decision comes from the team's own models; no paid or outside AI is called.
+Every decision comes from the team's own models; no paid or online AI is called.
+
+The easiest start is `python3 start.py` in the folder above: it does everything below and opens the console.
 
 **Building a frontend? Read [API.md](API.md)**: every endpoint, the error format and copy-paste code.
 
@@ -16,8 +18,8 @@ python3 -m venv .venv
 ```
 On Windows use `.venv\Scripts\python` in place of `.venv/bin/python`, and `.venv\Scripts\python -m uvicorn app.main:app --port 8000`.
 
-Open http://localhost:8000/docs to try it. Settings are optional: copy `.env.example` to `.env`. Without a Supabase key history is kept in memory.
-Fixes need Docker (macOS: `colima start --cpu 2 --memory 2`) and `AUTO_APPLY=true`; without it every fix is a dry run.
+Open http://localhost:8000/docs to try it, or http://localhost:8000 for the console once `frontend/` is built (`npm ci && npm run build`). Settings are optional: copy `.env.example` to `.env`. Without a Supabase key history is kept in memory.
+Fixes need Docker (macOS: `colima start --cpu 2 --memory 2`) and `AUTO_APPLY=true`; without it every fix is a dry run. `start.py` turns it on unless `.env` says otherwise; `start.py --practice` keeps dry runs.
 
 Tests: `.venv/bin/python -m pytest -q` (the ones that need Docker are skipped when it is off).
 
@@ -29,6 +31,8 @@ Tests: `.venv/bin/python -m pytest -q` (the ones that need Docker are skipped wh
    recovery, Member 2's optimiser searches for that stress. Member 3's rules check every candidate; if nothing passes, a person decides.
 5. **Apply and check**: limits are set on the container, stress is measured for up to 2 minutes, and the fix is kept only if stress stays
    below 0.30 for 3 measurements in a row. Otherwise everything is put back.
+
+6. **Answer questions** typed in plain words (see "How /ask understands").
 
 Steps 4 and 5 only ever touch Docker containers the agent started itself.
 
@@ -74,9 +78,10 @@ In the rest no single reading stood out, mostly low-strength loads.
 ```
 app/main.py, config.py, errors.py, models.py     the app, settings, error format, request shapes
 app/db.py, jobs.py                               Supabase or memory; background jobs
-app/routes/       system, optimise, fix          the endpoints
+app/routes/       system, ask, optimise, fix     the endpoints
 app/services/     features, diagnosis, windows_model, team_detectors, root_cause     reading and judging
                   optimiser, safety, remediation, containers, watcher, telemetry     fixing and watching
+                  language, assistant, texts, translator     questions in plain words
 app/core/         loads the team's own scripts from src/
 workload/         the image for the agent's test workloads
 train_models.py   builds models/ from the dataset
@@ -152,6 +157,25 @@ Known gap: memory faults on Mac are missed. The Mac result is from one laptop on
 
 **Keeping the best version:** run `.venv/bin/python eval/check_best.py` after any change to models or rules (about 5 minutes).
 It scores the change on V3 runs and on Windows laptops the models never saw, and fails if anything is worse than `eval/best_score.json`.
+
+## How /ask understands
+1. **Which language?** Hindi by its letters, Hinglish by common words, English by the words the examples use. Anything else is another language.
+2. **What is wanted?** Our own model (`app/services/language.py`): TF-IDF of words and letter groups, then logistic regression, trained in about a second on 508
+   sentences in `data/language/examples.txt`. It knows 11 meanings.
+3. **What is the answer?** `assistant.py` reads the machine and runs the same diagnosis as `/diagnose`. The sentences are written by hand in three languages (`texts.py`).
+4. **What can be done?** A button that calls a normal endpoint. `/ask` itself changes nothing.
+
+| Measured on | Right |
+|---|---|
+| 131 sentences in `data/language/check.txt`, never used for training | 91% |
+| of these, Hindi and Hinglish | 25 of 26 |
+| 5-fold cross-validation on the examples (harder: each example is meant to be different) | 70% |
+
+All sentences were written for this project, so real users may score lower. To teach it more, add lines to `examples.txt` and run `train_models.py`.
+
+**Qwen (optional).** With [Ollama](https://ollama.com/download) running and `ollama pull qwen2.5:7b` (or `3b`, `1.5b` on smaller computers), it reads languages our model does not know,
+gives a second opinion when our model is unsure, translates the answer into 12 languages it writes well, and explains words we have no text for. It runs on this computer, gets
+no readings to judge, and a translation that changes a number is thrown away. `TRANSLATOR=off` switches it off.
 
 ## Known limits
 - XGBoost (Avichal) and LightGBM (Arshita) classifiers are not in the repository. On the same folds they scored below Random Forest (0.510 and 0.525

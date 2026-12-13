@@ -297,3 +297,44 @@ export interface Report {
   name: string;
   url: string;
 }
+
+/** POST /ask: nothing is changed by asking; each action is a button that calls one normal endpoint. */
+export interface AskAction {
+  kind: 'start' | 'stop' | 'fix' | 'undo';
+  label: string;
+  method: 'POST' | 'DELETE';
+  path: string;
+  body: Record<string, unknown> | null;
+}
+
+/** One progress line: what is being done and, once known, what came out. */
+export interface Step {
+  n: number;
+  text: string;
+  result: string | null;
+}
+
+export interface TranslatorStatus {
+  available: boolean;
+  model: string | null;
+  note: string | null;
+}
+
+export interface AskAnswer {
+  answer: string;
+  /** only when the answer was translated by Qwen */
+  answer_english: string | null;
+  language: string;
+  facts: { label: string; value: string }[];
+  actions: AskAction[];
+  understood: { intent: string | null; confidence: number; resource: string | null; english: string | null; by: string };
+  steps: Step[];
+  examples: string[];
+  translator: TranslatorStatus;
+  simulated: boolean;
+}
+
+export interface AskStatus {
+  translator: TranslatorStatus;
+  examples: string[];
+}

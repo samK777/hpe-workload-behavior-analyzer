@@ -1,0 +1,128 @@
+"""Typed questions: what is understood, what is answered, and that asking never changes anything."""
+import re
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config
+from app.db import store
+from app.main import app
+from app.services import assistant, containers, language, texts, translator
+
+client = TestClient(app)
+BOX = {"container": "aaaaaaaaaaaa", "status": "Up 5 seconds", "kind": "cpu"}
+
+
+@pytest.fixture(autouse=True)
+def no_translator(monkeypatch):
+    """the project must work without Qwen; the tests that need it fake it"""
+    monkeypatch.setattr(translator, "model", lambda: None)
+
+
+def ask(text):
+    r = client.post("/ask", json={"text": text})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_language_model_scores_on_sentences_it_never_saw():
+    _, s = language.train()
+    assert s["check_accuracy"] >= 0.85 and s["check_hindi"][0] >= 0.85 * s["check_hindi"][1] and len(s["meanings"]) == len(assistant.DO)
+
+
+@pytest.mark.parametrize("text,spoken", [
+    ("why is my laptop slow", "English"), ("मेरा लैपटॉप धीमा क्यों है", "Hindi"), ("mera laptop slow kyun hai", "Hinglish"),
+    ("என் கணினி மெதுவாக உள்ளது", None), ("pourquoi mon ordinateur est lent", None), ("warum ist mein computer so langsam", None)])
+def test_language_is_recognised(text, spoken):
+    assert language.spoken(text) == spoken
+
+
+@pytest.mark.parametrize("text,intent,part", [
+    ("why is my laptop so slow?", "problem", None), ("how full is the memory", "readings", "memory"), ("which app uses the most cpu", "programs", "cpu"),
+    ("what does swap mean", "explain", "memory"), ("cpu kitna use ho raha hai", "readings", "cpu"), ("मेमोरी कौन ले रहा है", "programs", "memory")])
+def test_questions_are_answered_without_a_translator(text, intent, part):
+    a = ask(text)
+    assert a["understood"]["intent"] == intent and a["understood"]["resource"] == part and a["answer"] and a["actions"] == []
+
+
+def test_every_text_exists_in_three_languages_with_the_same_blanks():
+    for key, three in texts.T.items():
+        assert len(three) == 3 and (key == "by_qwen" or all(three)), key
+        assert len({tuple(sorted(re.findall(r"{\w+}", t))) for t in three}) == 1, key
+    assert all(len(meaning) == 3 and all(meaning) for _, meaning in texts.TERMS)
+
+
+def test_asking_only_offers_buttons_and_changes_nothing(monkeypatch):
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": True})
+    monkeypatch.setattr(containers, "list_workloads", lambda: [BOX])
+    for name in ("start_workload", "stop_workload"):
+        monkeypatch.setattr(containers, name, lambda *a, **k: pytest.fail("asking changed something"))
+    fixes = len(store.list("fixes", limit=200))
+    paths = {(m.upper(), p) for p, ops in client.get("/openapi.json").json()["paths"].items() for m in ops}
+    for text, kind in [("start a memory test", "start"), ("stop the test", "stop"), ("please fix it", "fix"), ("isko theek karo", "fix")]:
+        b = ask(text)["actions"][0]
+        assert b["kind"] == kind and (b["method"], re.sub("a{12}", "{container}", b["path"])) in paths
+    assert len(store.list("fixes", limit=200)) == fixes
+
+
+def test_fixing_your_own_programs_is_never_offered(monkeypatch):
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": True})
+    monkeypatch.setattr(containers, "list_workloads", lambda: [])
+    assert [b["kind"] for b in ask("fix my laptop")["actions"]] == ["start"]
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": False})
+    a = ask("fix my laptop")
+    assert a["actions"] == [] and "Docker" in a["answer"]
+
+
+def test_off_topic_and_unknown_languages_get_an_honest_answer():
+    a = ask("what is the capital of france")
+    assert a["understood"]["intent"] == "other" and a["examples"]
+    a = ask("என் கணினி மெதுவாக உள்ளது")
+    assert a["understood"]["intent"] is None and "English and Hindi" in a["answer"]
+
+
+def test_translator_is_only_used_for_words(monkeypatch):
+    monkeypatch.setattr(translator, "model", lambda: "qwen2.5:7b")
+    monkeypatch.setattr(translator, "read", lambda t: {"language": "Spanish", "english": "what does swap mean", "meaning": "fix"})
+    monkeypatch.setattr(translator, "write", lambda t, language: f"[{language}] {t}")
+    a = ask("¿qué significa la memoria de intercambio?")
+    assert a["understood"]["intent"] == "explain" and a["understood"]["by"] == "our language model"     # ours wins when it is sure
+    assert a["language"] == "Spanish" and a["answer"] == f"[Spanish] {a['answer_english']}"
+
+
+@pytest.mark.parametrize("reply,ok", [("La memoria está al 82%.", True), ("La memoria está al 28%.", False), ("La memoria está llena.", False)])
+def test_a_translation_that_changes_a_number_is_refused(monkeypatch, reply, ok):
+    monkeypatch.setattr(translator, "_ask", lambda *a, **k: {"translation": reply})
+    assert (translator.write("Memory is at 82%.", "Spanish") is not None) == ok
+
+
+def test_translator_failures_are_quiet(monkeypatch):
+    def down(*a, **k):
+        raise httpx.ConnectError("off")
+    monkeypatch.setattr(translator, "model", lambda: "qwen2.5:7b")
+    monkeypatch.setattr(httpx, "post", down)
+    assert translator.read("hola") is None and translator.write("Hi", "Spanish") is None and translator.explain("x") is None
+    monkeypatch.setattr(config, "TRANSLATOR", "off")
+    assert translator._find()[0] is None
+
+
+@pytest.mark.parametrize("body", [{}, {"text": "  "}, {"text": "x" * 501}, {"text": "hi", "run": "ls"}])
+def test_bad_questions_are_refused(body):
+    assert client.post("/ask", json=body).json()["error"]["code"] == "invalid_input"
+
+
+def test_live_answer_shows_each_step_then_the_same_answer():
+    import json
+    r = client.post("/ask/live", json={"text": "mera laptop slow kyun hai"})
+    lines = [json.loads(x) for x in r.text.splitlines()]
+    steps, last = [x["step"] for x in lines[:-1]], lines[-1]["answer"]
+    assert [s["n"] for s in steps] == [0, 0, 1, 1, 2, 2, 3, 3]                       # each one when it starts and when it is done
+    assert steps[0]["result"] is None and steps[1]["result"] and steps[0]["text"] == texts.T["s_understand"][2]
+    assert last["steps"] == steps[1::2] and last["understood"]["intent"] == "problem"
+
+
+def test_live_answer_reports_a_failure_as_a_line(monkeypatch):
+    monkeypatch.setattr(assistant, "Moment", lambda *a: 1 / 0)
+    r = client.post("/ask/live", json={"text": "hi"})
+    assert '"internal_error"' in r.text.splitlines()[-1] and "division" not in r.text
