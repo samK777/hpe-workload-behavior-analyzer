@@ -8,6 +8,7 @@ import { ApiError, call } from '../api/client';
 import type { Resource, Step, Stress } from '../api/types';
 import { ask, clearChat, run, stepsLine, useChat, watchBox, type Message, type Sample } from '../lib/chat';
 import { num, stressColor } from '../lib/format';
+import { explain, pause } from '../lib/problems';
 import { Badge, Bar, Callout, Card, PageHead, Provenance } from '../components/ui';
 
 const FIRST = ['Why is my laptop slow?', 'What is using my memory?', 'Start a CPU test', 'मेरा लैपटॉप धीमा क्यों है?'];
@@ -75,7 +76,7 @@ export default function Ask() {
           </div>
           {demo && (
             <div style={{ padding: '0 16px 12px' }}>
-              <Callout tone="warn">Asking needs the real backend. It is not running, so this page is waiting for it.</Callout>
+              <Callout tone="warn">The program is not answering. Check that the window where you started it is still open. This page connects again by itself.</Callout>
             </div>
           )}
           <form
@@ -221,6 +222,7 @@ function TestBox() {
   const demo = useDemoMode();
   const workloads = useWorkloads();
   const [samples, setSamples] = useState<Sample[]>([]);
+  const [lost, setLost] = useState(false);
   const running = workloads.data?.workloads.find((w) => String(w.status ?? '').toLowerCase().startsWith('up'))?.container;
 
   useEffect(() => {
@@ -233,16 +235,19 @@ function TestBox() {
     (async () => {
       while (live) {
         try {
-          const s = await call<Stress>('GET', `/workloads/${box}/stress`);
-          if (live) setSamples((old) => [...old.filter((x) => x.t > Date.now() - KEEP_MS), { t: Date.now(), stress: s.worst }]);
+          const s = await call<Stress>('GET', `/workloads/${box}/stress`, undefined, 30000, true);
+          if (!live) return;
+          setLost(false);
+          setSamples((old) => [...old.filter((x) => x.t > Date.now() - KEEP_MS), { t: Date.now(), stress: s.worst }]);
         } catch (e) {
           const code = (e as ApiError).code;
           if (code === 'not_found' || code === 'docker_unavailable') {
             if (live) watchBox(null);
             return;
           }
+          if (live) setLost(true);
         }
-        await new Promise((ok) => setTimeout(ok, 1000));
+        await pause(1000);
       }
     })();
     return () => {
@@ -254,7 +259,7 @@ function TestBox() {
   return (
     <Card
       title="Test box, live"
-      sub={box ? 'Stress of the running test. Below the dashed line is healthy.' : 'Start a test and its stress appears here.'}
+      sub={box && lost ? 'Lost contact with the program. Trying again…' : box ? 'Stress of the running test. Below the dashed line is healthy.' : 'Start a test and its stress appears here.'}
       right={now != null && <span className="mono" style={{ fontSize: 20, fontWeight: 600, color: stressColor(now) }}>{num(now, 2)}</span>}
     >
       <div style={{ height: 200 }} role="img" aria-label={now == null ? 'No test is running' : `Stress now ${num(now, 2)}`}>
@@ -287,7 +292,7 @@ function TestBox() {
           </ResponsiveContainer>
         ) : (
           <div className="empty" style={{ height: '100%' }}>
-            {workloads.error || demo ? 'Tests need Docker, which is not running.' : 'No test is running.'}
+            {demo ? 'Waiting for the program to answer.' : workloads.error ? explain(workloads.error) : 'No test is running.'}
           </div>
         )}
       </div>

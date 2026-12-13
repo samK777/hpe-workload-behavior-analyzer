@@ -17,7 +17,7 @@ const DETECTOR_OWNER: Record<string, string> = {
 };
 
 export default function Diagnosis() {
-  const { data: d, error, isLoading } = useDiagnosis();
+  const { data: d, error, isLoading, refetch } = useDiagnosis();
   const detectors = d
     ? (Object.entries(d.anomaly).filter(([, v]) => typeof v === 'object') as [string, DetectorResult][])
     : [];
@@ -35,7 +35,7 @@ export default function Diagnosis() {
           </>
         }
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={error} retry={refetch} />
       {isLoading && <Skeleton h={300} />}
       {d && (
         <div className="stack">

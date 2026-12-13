@@ -21,6 +21,7 @@ import {
 import { useDemoMode, useHealth, useOverview } from '../api/hooks';
 import { probeBackend, getApiUrl } from '../api/client';
 import { Badge } from './ui';
+import { ErrorBoundary } from './ErrorBoundary';
 import { SettingsDialog } from './SettingsDialog';
 
 const NAV = [
@@ -203,7 +204,9 @@ export function Layout() {
           </div>
         )}
         <main className="content" id="main">
-          <Outlet />
+          <ErrorBoundary key={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}

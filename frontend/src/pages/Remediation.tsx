@@ -16,6 +16,7 @@ import {
 import type { FixMode, Settings } from '../api/types';
 import { ApiError } from '../api/client';
 import { Badge, Callout, Card, Empty, ErrorNote, PageHead, Provenance, Segmented, Skeleton } from '../components/ui';
+import { explain } from '../lib/problems';
 import { ago, cap, label, num, pct } from '../lib/format';
 
 const KNOBS: (keyof Settings)[] = ['cpu_cap', 'mem_cap', 'io_cap', 'net_cap', 'workers', 'priority'];
@@ -116,7 +117,7 @@ export default function Remediation() {
           )}
           {plan.error && (
             <div className="card-body">
-              <ErrorNote error={plan.error} />
+              <ErrorNote error={plan.error} retry={plan.refetch} />
             </div>
           )}
           {plan.data && (
@@ -232,10 +233,11 @@ function Workloads({ plan }: { plan: { scenario: string; severity: string } | nu
           </button>
         </div>
         <div className="card-body" style={{ paddingTop: 0 }}>
-          <ErrorNote error={start.error} />
+          <ErrorNote error={start.error} retry={() => start.mutate({ kind, intensity })} />
+          <ErrorNote error={stop.error} />
         </div>
         {dockerDown ? (
-          <Empty>Docker is not running, so no test workloads can start.</Empty>
+          <Empty>{explain(workloads.error)}</Empty>
         ) : workloads.data?.workloads.length ? (
           <div className="table-wrap">
             <table className="table">
@@ -288,8 +290,8 @@ function Workloads({ plan }: { plan: { scenario: string; severity: string } | nu
 }
 
 function FixJob({ id }: { id: string }) {
-  const { data: job } = useJob<Record<string, any>>(id);
-  if (!job) return <Skeleton h={100} />;
+  const { data: job, error, refetch } = useJob<Record<string, any>>(id);
+  if (!job) return error ? <ErrorNote error={error} retry={refetch} /> : <Skeleton h={100} />;
   const r = job.result;
   const p = job.progress;
   return (
@@ -305,6 +307,7 @@ function FixJob({ id }: { id: string }) {
         </>
       )}
       {job.error && <Callout tone="danger">{job.error}</Callout>}
+      {(r?.rollback_error || r?.problem) && <Callout tone="warn">{r.rollback_error ?? r.problem}</Callout>}
       {r && (
         <dl className="kv mt">
           {r.dry_run && (
@@ -316,7 +319,7 @@ function FixJob({ id }: { id: string }) {
           {'recovered' in r && (
             <>
               <dt>Recovered</dt>
-              <dd>{r.recovered ? <Badge tone="ok">Yes, in {num(r.recovery_time_s, 1)} s</Badge> : <Badge tone="warn">No, rolled back</Badge>}</dd>
+              <dd>{r.recovered ? <Badge tone="ok">Yes, in {num(r.recovery_time_s, 1)} s</Badge> : <Badge tone="warn">{r.rollback_error ? 'No, and the old settings could not be put back' : 'No, rolled back'}</Badge>}</dd>
             </>
           )}
           {r.stress_before && (

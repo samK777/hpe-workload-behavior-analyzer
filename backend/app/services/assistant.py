@@ -6,6 +6,8 @@
 Answering never changes anything: whatever would change something is returned as a button that calls one of the normal endpoints,
 so a misunderstood sentence cannot start, fix or stop anything. English, Hindi and Hinglish need nothing else.
 services/translator.py (Qwen) adds other languages and explains words we have no text for."""
+import logging
+import os
 import re
 from contextlib import contextmanager
 
@@ -14,7 +16,13 @@ from ..db import store
 from ..errors import ApiError
 from . import containers, diagnosis, features, language, telemetry, texts, translator
 
+log = logging.getLogger("uvicorn.error")
 PARTS = telemetry.RESOURCES
+OURS = "@this tool"                                     # our own process and the one that started it
+# parts of the operating system, or needed for the tests: never something to close
+SYSTEM = re.compile(r"(kernel_task|launchd|WindowServer|loginwindow|mds.*|coreaudiod|com\.apple\..*|System|Registry|Memory Compression|svchost|csrss|lsass|"
+                    r"services|smss|wininit|winlogon|dwm|explorer|MsMpEng|vmmem.*|systemd.*|init|sshd|dockerd|containerd.*|com\.docker.*|colima|limactl|qemu.*)$", re.I)
+WORTH = {"cpu": 10.0, "memory": 5.0}                    # below this (%), closing a program changes nothing a person would notice
 
 
 def button(kind, label, method, path, body=None):
@@ -52,7 +60,8 @@ class Moment:
         with step(say("s_programs")) as s:
             self.programs = {}                          # app -> [CPU %, memory %]; one app often runs as many processes
             for p in telemetry.top_processes(10_000):
-                use = self.programs.setdefault(re.sub(r"( Helper.*|\.exe)$", "", p["name"] or "?"), [0.0, 0.0])
+                name = OURS if p["pid"] in (os.getpid(), os.getppid()) else re.sub(r"( Helper.*|\.exe)$", "", p["name"] or "?")
+                use = self.programs.setdefault(name, [0.0, 0.0])
                 use[0] += p["cpu_percent"] or 0
                 use[1] += p["memory_percent"] or 0
             if self.programs:
@@ -67,6 +76,9 @@ class Moment:
                 d = self.diagnosis = diagnosis.diagnose_live()
                 s["result"] = say("d_compare", s=d["alarming_seconds"], found=say("yes" if d["problem"] else "no"))
             except (features.Collecting, ApiError) as e:
+                self.error, s["result"] = e, say("d_not_yet")
+            except Exception as e:                      # only the question "what is wrong?" needs this: the others are still answered
+                log.error("the diagnosis failed", exc_info=e)
                 self.error, s["result"] = e, say("d_not_yet")
 
     def now(self, part):
@@ -83,17 +95,28 @@ class Moment:
         return sorted(((name, use[k]) for name, use in self.programs.items()), key=lambda x: -x[1])[:n]
 
 
+    def closable(self, part):
+        """the busiest program a person could close and would notice: (name, %) or None"""
+        return next(((name, use) for name, use in self.busiest(part, 10)
+                     if use >= WORTH[part] and name != OURS and not QWEN.match(name) and not SYSTEM.match(name)), None)
+
+
+QWEN = re.compile(r"(llama-server|ollama)", re.I)
+
+
 def _name(name, say):
-    return say("own_translator") if re.match(r"(llama-server|ollama)", name, re.I) else name
+    return say("own_program") if name == OURS else say("own_translator") if QWEN.match(name) else name
 
 
 def _running(at, say):
     """the agent's running test containers, or None when Docker is off"""
     with at.step(say("s_tests")) as s:
-        if not containers.docker_status()["available"]:
+        try:
+            containers.host()
+            run = [w for w in containers.list_workloads() if str(w.get("status", "")).lower().startswith("up")]
+        except containers.DockerError:
             s["result"] = say("d_no_docker")
             return None
-        run = [w for w in containers.list_workloads() if str(w.get("status", "")).lower().startswith("up")]
         s["result"] = say("d_tests", n=len(run))
         return run
 
@@ -133,13 +156,14 @@ def problem(u, text, at, say):
     cause = d["root_cause"] if d["root_cause"] and d["root_cause"]["resource"] else None     # None: no reading stands out
     if cause and kind in PARTS and cause["resource"].lower() != kind:
         kind = "unknown"                                # the two methods disagree: say what was seen, name no reason
-    out = [say("wrong"), say(f"is_{kind}" if f"is_{kind}" in texts.T else "is_unknown")]
+    unsure = d["confidence"] < 0.5 and at.stress["worst"] < config.THETA
+    out = [say("maybe" if unsure else "wrong"), say(f"is_{kind}" if f"is_{kind}" in texts.T else "is_unknown")]
     if cause:
         x = cause["signals"][0]
         out.append(say("sign", name=x["name"], value=f"{x['value']:g}", unit=x["unit"], usual=f"{x['usual']:g}").replace(" %", "%"))
     part = "memory" if kind == "memory" else "cpu"
-    for name, use in at.busiest(part):
-        out.append(say("close_it", name=_name(name, say), use=f"{use:.0f}% {say(part)}"))
+    top = at.closable(part)
+    out.append(say("close_it", name=top[0], use=f"{top[1]:.0f}% {say(part)}") if top else say("nothing_to_close"))
     if asked and kind in PARTS and asked != kind:
         out.append(say("points_elsewhere", asked=say(asked), found=say(kind)))
     return " ".join(out), facts + [fact(say("how_sure"), f"{d['confidence'] * 100:.0f}%")], []
@@ -148,6 +172,9 @@ def problem(u, text, at, say):
 def readings(u, text, at, say):
     shown = [u["resource"]] if u["resource"] else PARTS
     out = [say("now")] + [say("reading", part=say(p), now=at.now(p), level=say(at.level(p))) for p in shown]
+    if u["resource"]:
+        limit = telemetry.level(u["resource"], config.THETA)
+        out.append(say("high_from", limit={"disk": f"{limit:.0f} MB/s", "network": f"{limit:,.0f} packets/s"}.get(u["resource"], f"{limit:.0f}%")))
     if shown == ["memory"]:
         out.append(say("gb", gb=f"{at.snap['memory_used_gb']:.1f}"))
     return " ".join(out), [fact(say("stress_of", part=say(p)), f"{at.stress[p]:.2f}") for p in shown], []
@@ -187,7 +214,8 @@ def fix(u, text, at, say):
         return say("no_docker"), [], []
     if not run:
         part = "memory" if u["resource"] == "memory" else "cpu"
-        tip = [say("would_free", name=_name(name, say), part=say(part)) for name, _ in at.busiest(part)]
+        top = at.closable(part)
+        tip = [say("would_free", name=top[0], part=say(part))] if top else []
         return " ".join([say("only_mine"), *tip, say("start_first")]), [], [_start(u["kind"] or "cpu", "high", say)]
     w = _match(run, u)
     out = [say("can_fix", load=_load(w, say))] + ([] if config.AUTO_APPLY else [say("practice")])
@@ -259,6 +287,8 @@ def answer(text, report=None):
     say = texts.speaker(spoken)
     if u["sure"]:
         said, facts, buttons = DO[u["intent"]](u, english, at, say)
+        if config.LENT and u["intent"] in ("problem", "readings", "programs"):
+            said += " " + say("lent_computer")
     else:
         said, facts, buttons = say("sorry") + (" " + say("no_language") if foreign else ""), [], []
     local = None

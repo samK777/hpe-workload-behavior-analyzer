@@ -1,7 +1,8 @@
 """Background jobs. Slow work (optimiser runs, fix measurement) runs in a thread; the API returns a job id
 and the frontend polls GET /jobs/{id}. Live progress is kept in memory; start and end are saved to the database."""
+import logging
 import threading
-import traceback
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from .db import now, store
@@ -9,6 +10,8 @@ from .db import now, store
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="job")
 _live = {}                 # job id -> {"done": int, "total": int}
 _lock = threading.Lock()
+_unsaved = {}              # job id -> what the database did not accept, so a finished job is never shown as still running
+log = logging.getLogger("uvicorn.error")
 
 
 class Progress:
@@ -31,16 +34,29 @@ def submit(kind, params, fn, simulated):
     _mine.add(job_id)
 
     def run():
-        store.update("jobs", job_id, {"status": "running", "updated_at": now()})
+        from .errors import describe                 # here, because errors.py needs the services and they need this file
+        _save(job_id, {"status": "running"}, tries=1)
         try:
-            result = fn(params, Progress(job_id))
-            store.update("jobs", job_id, {"status": "done", "result": result, "updated_at": now()})
+            out = {"status": "done", "result": fn(params, Progress(job_id))}
         except Exception as e:                       # keep the error on the job instead of losing it
-            traceback.print_exc()
-            store.update("jobs", job_id, {"status": "failed", "error": f"{type(e).__name__}: {e}", "updated_at": now()})
+            out = {"status": "failed", "error": describe(e)[2]}
+        _save(job_id, out)
 
     _pool.submit(run)
     return job
+
+
+def _save(job_id, fields, tries=3):
+    for n in range(tries):
+        try:
+            store.update("jobs", job_id, {**fields, "updated_at": now()})
+            _unsaved.pop(job_id, None)
+            return
+        except Exception as e:
+            log.warning("job %s could not be saved (%d of %d): %s", job_id, n + 1, tries, e)
+            _unsaved[job_id] = fields
+            if n + 1 < tries:
+                time.sleep(1 + n)
 
 
 def get(job_id):
@@ -51,6 +67,7 @@ def get(job_id):
 def view(job):
     """adds live progress; a job cut off by a restart is reported as failed instead of running for ever"""
     job_id = job["id"]
+    job = {**job, **_unsaved.get(job_id, {})}
     if job["status"] in ("queued", "running") and job_id not in _mine:
         return {**job, "status": "failed", "error": "the backend was restarted while this job was running"}
     p = _live.get(job_id)

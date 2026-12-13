@@ -7,6 +7,7 @@
  */
 import { demoResponse } from './demo';
 import type { AskAnswer, Step } from './types';
+import { again } from '../lib/problems';
 
 const STORAGE_KEY = 'wba.apiUrl';
 /** The backend serves the built console itself, so the page's own address is the backend. Only `npm run dev` has two addresses. */
@@ -63,59 +64,106 @@ export const connection = {
   },
 };
 
-export async function call<T>(method: string, path: string, body?: unknown, timeoutMs = 30000): Promise<T> {
-  if (connection.demo) return answerFromDemo<T>(method, path);
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  let r: Response;
-  try {
-    r = await fetch(getApiUrl() + path, {
-      method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: ctrl.signal,
-    });
-  } catch {
-    clearTimeout(timer);
-    if (ctrl.signal.aborted) throw new ApiError(0, 'timeout', 'The backend is taking too long to answer. Please try again.');
-    // Network failure (backend not running, wrong URL, CORS): fall back to demo data.
-    if (method === 'GET') {
-      connection.set(true);
-      return answerFromDemo<T>(method, path);
+/** The real backend just answered, so demo data that nobody asked for can go at once. */
+const answered = () => {
+  if (demo && !chosen) connection.set(false);
+};
+
+/** An error page without our error shape comes from a server in between, not from the backend. */
+const codeOf = (status: number) => (status === 502 || status === 503 ? 'unreachable' : status === 504 ? 'gateway' : 'http_error');
+
+const BLIPS = [400, 1200]; // a read that did not get through is tried again after these waits (ms)
+
+/** real: never answer from demo data. For a running fix, where a recorded result would be shown as the person's own. */
+export async function call<T>(method: string, path: string, body?: unknown, timeoutMs = 30000, real = false): Promise<T> {
+  if (connection.demo && !real) return answerFromDemo<T>(method, path);
+  const send = async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(getApiUrl() + path, {
+        method,
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+      });
+      const data = await r.json().catch((e) => {
+        if (r.ok) throw e; // cut off half way: not an answer
+        return {};
+      });
+      // GitHub Codespaces stands between the page and the backend: its 502 and 503 mean that nobody answered
+      if (!r.ok && !data?.error && codeOf(r.status) === 'unreachable') throw new Error('no answer');
+      return { r, data };
+    } catch {
+      if (ctrl.signal.aborted) throw new ApiError(0, 'timeout', 'The backend is taking too long to answer. Please try again.');
+      throw new ApiError(0, 'unreachable', `The backend at ${getApiUrl()} did not answer.`);
+    } finally {
+      clearTimeout(timer);
     }
-    throw new ApiError(0, 'unreachable', `The backend at ${getApiUrl()} did not answer.`);
+  };
+  const lost = (e: unknown) => (e as ApiError).code === 'unreachable';
+  let answer: Awaited<ReturnType<typeof send>>;
+  try {
+    answer = await again(send, method === 'GET' ? BLIPS : [], lost);
+  } catch (e) {
+    // The backend is not running, or the address is wrong: fall back to demo data.
+    if (method !== 'GET' || real || !lost(e)) throw e;
+    connection.set(true);
+    return answerFromDemo<T>(method, path);
   }
-  clearTimeout(timer);
-  const data = await r.json().catch(() => ({}));
+  answered();
+  const { r, data } = answer;
   if (!r.ok) {
     const e = data?.error ?? {};
-    throw new ApiError(r.status, e.code ?? 'http_error', e.message ?? `Request failed (${r.status})`, e.details ?? null);
+    throw new ApiError(r.status, e.code ?? codeOf(r.status), e.message ?? `Request failed (${r.status})`, e.details ?? null);
   }
   return data as T;
 }
 
+const SILENT = 100000; // no line for this long (ms): give up. One translation may take 45 s
+
 /** POST /ask/live: calls onStep for every progress line and returns the answer at the end. */
 export async function askLive(text: string, onStep: (step: Step) => void): Promise<AskAnswer> {
-  const lost = new ApiError(0, 'unreachable', `The backend at ${getApiUrl()} did not answer.`);
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), SILENT);
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ctrl.abort(), SILENT);
+  };
+  const lost = () =>
+    ctrl.signal.aborted
+      ? new ApiError(0, 'timeout', 'The backend is taking too long to answer. Please try again.')
+      : new ApiError(0, 'unreachable', `The backend at ${getApiUrl()} did not answer.`);
+  try {
+    return await readLive(text, onStep, ctrl.signal, alive, lost);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readLive(text: string, onStep: (step: Step) => void, signal: AbortSignal, alive: () => void, lost: () => ApiError): Promise<AskAnswer> {
   const r = await fetch(`${getApiUrl()}/ask/live`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
+    signal,
   }).catch(() => {
-    throw lost;
+    throw lost();
   });
   if (!r.ok || !r.body) {
     const e = (await r.json().catch(() => ({})))?.error ?? {};
-    throw new ApiError(r.status, e.code ?? 'http_error', e.message ?? `Request failed (${r.status})`, e.details ?? null);
+    throw new ApiError(r.status, e.code ?? codeOf(r.status), e.message ?? `Request failed (${r.status})`, e.details ?? null);
   }
+  answered();
   const reader = r.body.getReader();
   const decoder = new TextDecoder();
   let rest = '';
   for (;;) {
     const { done, value } = await reader.read().catch(() => {
-      throw lost;
+      throw lost();
     });
-    if (done) throw lost;
+    if (done) throw lost();
+    alive();
     const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
     rest = lines.pop() ?? '';
     for (const line of lines) {

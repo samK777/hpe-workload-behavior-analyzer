@@ -5,6 +5,7 @@ Results here are real measurements (simulated: false).
 
 What a cap means is the optimiser's own definition: the stress left on a resource is stress x cap. So each limit is set at the
 reading that has that stress, and a resource that is not under stress is left alone."""
+import logging
 import threading
 import time
 
@@ -14,7 +15,9 @@ from . import containers as c, telemetry
 from .containers import DockerError
 from .safety import check_settings
 
+log = logging.getLogger("uvicorn.error")
 STEADY = 3
+MISSES = 3                   # measurements in a row that may fail before the fix is given up and undone
 SHED_S = 15                  # how long a program gets to give memory back before the limit is set
 ENFORCED = {"cpu_cap": "docker update --cpus", "mem_cap": "the program is told to give memory back, then docker update --memory",
             "io_cap": "cgroup io.max on the container", "net_cap": "tc bandwidth limit on the container's eth0",
@@ -83,13 +86,13 @@ def _set(container, knob, v):
     return f"docker update --cpu-shares {v}"
 
 
-def start_fix(container, settings, scenario, severity, source, incident_id=None):
-    """apply_fix as a background job"""
+def start_fix(container, settings, scenario, severity, source, incident_id=None, before=None):
+    """apply_fix as a background job; before: the stress, when it was measured a moment ago"""
     return jobs.submit("fix", {"container": container, "settings": settings, "source": source, "auto_apply": config.AUTO_APPLY},
-                       lambda p, progress: apply_fix(container, settings, scenario, severity, source, progress, incident_id), simulated=False)
+                       lambda p, progress: apply_fix(container, settings, scenario, severity, source, progress, incident_id, before), simulated=False)
 
 
-def apply_fix(container, settings, scenario=None, severity=None, source=None, progress=None, incident_id=None):
+def apply_fix(container, settings, scenario=None, severity=None, source=None, progress=None, incident_id=None, before=None):
     """Runs as a background job. Returns the measured outcome; a dry run when AUTO_APPLY is off."""
     check = check_settings(settings)
     if not check["passed"]:
@@ -101,14 +104,14 @@ def apply_fix(container, settings, scenario=None, severity=None, source=None, pr
             raise Busy(f"another fix is already running on {container}")
         _busy.add(container)
     try:
-        return _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id)
+        return _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id, before)
     finally:
         _busy.discard(container)
 
 
-def _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id):
+def _apply(container, kind, settings, check, scenario, severity, source, progress, incident_id, before):
     host = c.host()
-    before = c.peak(container, host)
+    before = before or c.peak(container, host)
     steps = plan(settings, before, host, kind)
     skipped = {k: s["skip"] for k, s in steps.items() if "skip" in s}
     if not config.AUTO_APPLY:
@@ -121,7 +124,7 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
                                  "source": source, "settings": settings, "previous": previous, "status": "applying",
                                  "stress_before": before["worst"], "simulated": False})
     enforced, errors, history = {}, {}, []
-    after, low, crashed, t0 = None, 0, False, time.time()
+    after, low, missed, t0 = None, 0, 0, time.time()
     recovery, problem = None, None
     try:
         for knob, s in steps.items():
@@ -131,7 +134,14 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
                 except DockerError as e:
                     errors[knob] = str(e)
         while time.time() - t0 < config.HORIZON and low < STEADY:
-            after = c.measure(container, host)
+            try:
+                after, missed = c.measure(container, host), 0
+            except DockerError as e:                 # one slow answer from Docker is no reason to undo a good fix
+                missed += 1
+                if missed == MISSES or not c.running(container):
+                    raise
+                log.warning("fix %s: measuring again after: %s", fix["id"], e)
+                continue
             t = round(time.time() - t0, 1)
             history.append({"t_s": t, **{r: round(after[r], 4) for r in telemetry.RESOURCES + ["worst"]}})
             low = low + 1 if after["worst"] < config.THETA else 0
@@ -141,19 +151,27 @@ def _apply(container, kind, settings, check, scenario, severity, source, progres
                 progress(int(t), int(config.HORIZON))
             time.sleep(max(config.MEASURE_EVERY - 1.0, 0))
     except Exception as e:                        # whatever happens, never leave a half-applied fix behind
-        problem, low = f"{type(e).__name__}: {e}", 0
-    crashed = not c.running(container)
+        problem, low = str(e) or type(e).__name__, 0
+        log.warning("fix %s stopped: %s", fix["id"], problem)
+    try:
+        crashed = not c.running(container)
+    except DockerError as e:                          # Docker itself is gone: that says nothing about the container
+        crashed, problem, low = False, str(e), 0
     recovered = low >= STEADY and not crashed
     result = {"applied": True, "fix_id": fix["id"], "container": container, "safety_check": check, "settings": settings,
               "enforced": enforced, "enforce_errors": errors, "skipped": skipped, "stress_before": before, "stress_after": after,
               "history": history, "recovered": recovered, "crashed": crashed, "recovery_time_s": recovery if recovered else None,
-              "simulated": False}
+              "problem": problem, "simulated": False}
     done = {"enforced": enforced, "recovered": recovered, "stress_after": after["worst"] if after else None, "finished_at": now()}
     if recovered:
         store.update("fixes", fix["id"], {**done, "status": "kept", "recovery_time_s": recovery})
     else:
         reason = "container crashed" if crashed else problem or f"not recovered within {config.HORIZON:.0f}s"
-        result["rollback"] = rollback(fix["id"], reason)
+        try:
+            result["rollback"] = rollback(fix["id"], reason)
+        except DockerError as e:                      # still in place, and it says so: "undo" works once Docker is back
+            result["rollback"], result["rollback_error"] = None, str(e)
+            done["status"] = "kept"
         store.update("fixes", fix["id"], done)
     return result
 
@@ -170,10 +188,12 @@ def rollback(fix_id, reason=REQUESTED):
     if fix["status"] == "rolled_back":
         raise Busy(f"fix {fix_id} was already rolled back")
     container, prev, restored = fix["container"], fix["previous"], {}
-    if c.docker("inspect", "--type", "container", container, check=False) in ("", "[]"):
-        restored["container"] = "no longer exists, nothing to restore"
-    else:
+    try:
         c.owned(container)
+        there = True
+    except KeyError:
+        there, restored["container"] = False, "no longer exists, nothing to restore"
+    if there:
         host, up = c.host(), c.running(container)
         mem = prev["Memory"] or host["memory_bytes"]                                 # 0 means "no limit": the whole Docker machine
         swap = prev["MemorySwap"] if prev["MemorySwap"] and prev["MemorySwap"] > 0 else None
@@ -188,11 +208,16 @@ def rollback(fix_id, reason=REQUESTED):
             if prev.get("workers"):
                 steps["workers"] = lambda: c.control(container, "workers", prev["workers"])
         for k, step in steps.items():
-            try:
-                step()
-                restored[k] = "as before the fix"
-            except DockerError as e:
-                restored[k] = f"failed: {e}"
+            for last in (False, True):                # a second try, because a limit left behind is worse than a short wait
+                try:
+                    step()
+                    restored[k] = "as before the fix"
+                    break
+                except DockerError as e:
+                    if last:
+                        restored[k] = f"failed: {e}"
+                    else:
+                        time.sleep(1)
     row = store.insert("rollbacks", {"fix_id": fix_id, "container": container, "reason": reason, "restored": restored})
     store.update("fixes", fix_id, {"status": "rolled_back"})
     return row

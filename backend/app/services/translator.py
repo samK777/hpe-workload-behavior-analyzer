@@ -15,6 +15,8 @@ from .. import config
 
 PREFER = ["qwen2.5:7b", "qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:0.5b"]      # best first
 WRITES = {"Chinese", "French", "Spanish", "Portuguese", "German", "Italian", "Russian", "Japanese", "Korean", "Vietnamese", "Thai", "Arabic"}
+# a proxy set for the internet cannot reach a program on this computer
+_web = httpx.Client(trust_env=not re.match(r"https?://(localhost|127\.|\[::1\])", config.OLLAMA_URL))
 _seen = {"at": 0.0, "model": None, "why": "not checked yet"}
 
 
@@ -22,7 +24,7 @@ def _find():
     if config.TRANSLATOR != "ollama":
         return None, "switched off (TRANSLATOR=off)"
     try:
-        r = httpx.get(f"{config.OLLAMA_URL}/api/tags", timeout=1.5)
+        r = _web.get(f"{config.OLLAMA_URL}/api/tags", timeout=1.5)
         names = [m["name"] for m in r.raise_for_status().json()["models"]]
     except (httpx.HTTPError, KeyError, ValueError):
         return None, "Ollama is not running on this computer"
@@ -51,7 +53,7 @@ def _ask(system, text, shape, seconds=45):
     if name is None:
         return None
     try:
-        r = httpx.post(f"{config.OLLAMA_URL}/api/chat", timeout=seconds, json={
+        r = _web.post(f"{config.OLLAMA_URL}/api/chat", timeout=seconds, json={
             "model": name, "stream": False, "format": shape, "keep_alive": "5m", "options": {"temperature": 0, "num_predict": 500, "num_ctx": 2048},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]})
         return json.loads(r.raise_for_status().json()["message"]["content"])

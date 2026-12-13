@@ -38,7 +38,7 @@ export default function Telemetry() {
           </>
         }
       />
-      <ErrorNote error={history.error} />
+      <ErrorNote error={history.error} retry={history.refetch} />
       <div className="grid cols-2">
         {panels.map((p) => (
           <Card

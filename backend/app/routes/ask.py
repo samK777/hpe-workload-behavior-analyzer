@@ -1,17 +1,15 @@
 import json
-import logging
 import queue
 import threading
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from ..errors import ApiError
+from ..errors import describe
 from ..models import AskRequest
 from ..services import assistant, texts, translator
 
 router = APIRouter(tags=["ask"])
-log = logging.getLogger("uvicorn.error")
 
 
 @router.post("/ask")
@@ -30,11 +28,9 @@ def ask_live(req: AskRequest):
     def work():
         try:
             lines.put({"answer": assistant.answer(req.text, lambda step: lines.put({"step": step}))})
-        except ApiError as e:
-            lines.put({"error": {"code": e.code, "message": e.message, "details": e.details}})
         except Exception as e:
-            log.error("POST /ask/live failed", exc_info=e)
-            lines.put({"error": {"code": "internal_error", "message": "something went wrong inside the backend; see its log", "details": None}})
+            _, code, message, details = describe(e)
+            lines.put({"error": {"code": code, "message": message, "details": details}})
 
     def send():
         threading.Thread(target=work, daemon=True).start()

@@ -67,5 +67,11 @@ TRANSLATOR = _env("TRANSLATOR", "ollama").strip().lower()          # ollama or o
 OLLAMA_URL = _env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 TRANSLATOR_MODEL = _env("TRANSLATOR_MODEL", "")                    # empty = the best Qwen that is installed
 
+# running in GitHub Codespaces: another computer than the person's own, and its connection gives up on slow answers
+LENT = _env("CODESPACES", "") == "true"
+
+# get the test box ready right after the start, so that the first test is quick (start.py turns it on)
+PREPARE = _env("PREPARE_TESTS", "") == "true"
+
 # the built console (frontend/dist), served at / so one address is enough
 CONSOLE_DIR = Path(_env("CONSOLE_DIR", str(BACKEND_DIR.parent / "frontend/dist")))

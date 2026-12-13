@@ -24,6 +24,14 @@ T = {
                    "Mac mein yeh normal hai, woh memory ko jaan-boojhkar bhara rakhta hai."),
     "ask_again": ("If it feels slow again, ask me at that moment.", "अगर फिर से धीमा लगे, तो उसी समय मुझसे पूछिए।", "Agar phir se slow lage, to usi time mujhse poochiye."),
     "wrong": ("Yes, something is wrong.", "हाँ, कुछ गड़बड़ है।", "Haan, kuch gadbad hai."),
+    "maybe": ("I see something unusual, but no part is overloaded and I am not sure it is a problem.",
+              "कुछ असामान्य दिख रहा है, पर किसी हिस्से पर ज़्यादा लोड नहीं है और मुझे पक्का नहीं कि यह कोई समस्या है।",
+              "Kuch unusual dikh raha hai, par kisi hisse par zyada load nahi hai aur mujhe pakka nahi ki yeh koi problem hai."),
+    "nothing_to_close": ("No single program stands out, so there is nothing to close. If it feels slow, wait a minute and ask again.",
+                         "कोई एक प्रोग्राम अलग से नहीं दिख रहा, इसलिए कुछ बंद करने की ज़रूरत नहीं है। धीमा लगे तो एक मिनट रुककर फिर पूछिए।",
+                         "Koi ek program alag se nahi dikh raha, isliye kuch band karne ki zaroorat nahi hai. Slow lage to ek minute rukkar phir poochiye."),
+    "lent_computer": ("This is about the computer GitHub lends you, not your own laptop.", "यह GitHub के दिए कंप्यूटर के बारे में है, आपके अपने लैपटॉप के बारे में नहीं।",
+                      "Yeh GitHub ke diye computer ke baare mein hai, aapke apne laptop ke baare mein nahi."),
     "is_cpu": ("The CPU is working too hard.", "सीपीयू पर बहुत ज़्यादा काम है।", "CPU par bahut zyada kaam hai."),
     "is_memory": ("The memory is nearly full.", "मेमोरी लगभग भर गई है।", "Memory lagbhag bhar gayi hai."),
     "is_disk": ("The disk is very busy.", "डिस्क बहुत व्यस्त है।", "Disk bahut busy hai."),
@@ -41,6 +49,7 @@ T = {
                          "Aapne {asked} ke baare mein poocha, par readings {found} ki taraf ishara karti hain."),
 
     # numbers and programs
+    "high_from": ("It counts as too high from about {limit}.", "लगभग {limit} से इसे ज़्यादा माना जाता है।", "Lagbhag {limit} se ise zyada maana jaata hai."),
     "now": ("Right now:", "अभी:", "Abhi:"), "reading": ("{part}: {now}, {level}.", "{part}: {now}, {level}।", "{part}: {now}, {level}."),
     "gb": ("That is {gb} GB in use.", "यानी {gb} GB इस्तेमाल हो रहा है।", "Yaani {gb} GB use ho raha hai."),
     "stress_of": ("{part} stress", "{part} का स्ट्रेस", "{part} ka stress"),
@@ -50,6 +59,7 @@ T = {
     "not_per_program": ("I cannot see {part} use for each program, so this list is by CPU.", "मैं हर प्रोग्राम का {part} इस्तेमाल नहीं देख सकता, इसलिए यह सूची सीपीयू के हिसाब से है।",
                         "Main har program ka {part} use nahi dekh sakta, isliye yeh list CPU ke hisaab se hai."),
     "one_core": ("100% means one full CPU core.", "100% का मतलब है सीपीयू का एक पूरा कोर।", "100% ka matlab hai CPU ka ek poora core."),
+    "own_program": ("this tool itself", "यह टूल खुद", "yeh tool khud"),
     "own_translator": ("Qwen, this project's translator", "Qwen, इस प्रोजेक्ट का अनुवादक", "Qwen, is project ka translator"),
 
     # tests

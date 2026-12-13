@@ -1,4 +1,5 @@
 """HPE Workload Analyser backend. Run: uvicorn app.main:app --port 8000   (API docs at /docs)"""
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -8,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, errors
 from .routes import ask, fix, optimise, system
-from .services import diagnosis, features, language, optimiser
+from .services import containers, diagnosis, features, language, optimiser
 from .services.watcher import watcher
 
 
@@ -22,6 +23,8 @@ async def lifespan(app):
     language.load()
     if config.WATCH:
         watcher.start()
+    if config.PREPARE:
+        threading.Thread(target=containers.prepare, daemon=True, name="prepare").start()
     yield
     watcher.stop()
 

@@ -14,12 +14,12 @@ function title(name: string) {
 }
 
 export default function Reports() {
-  const { data, error, isLoading } = useReports();
+  const { data, error, isLoading, refetch } = useReports();
   const demo = useDemoMode();
   return (
     <>
       <PageHead title="Reports" sub="The team's method reports and evidence, served by the backend." />
-      <ErrorNote error={error} />
+      <ErrorNote error={error} retry={refetch} />
       {isLoading ? (
         <Skeleton h={200} />
       ) : data?.reports.length ? (
