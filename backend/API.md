@@ -159,6 +159,7 @@ Real fixes are only made on Docker containers the agent started itself, never on
 | `PUT /fix/mode` | `{"mode": "manual"}`, `"approve"` (default) or `"auto"`. Lasts until the backend restarts |
 | `POST /fix/apply` | see below; answers with a `job_id` |
 | `POST /fix/rollback` | `{"fix_id": "..."}`, or no body to undo the last fix still in place |
+| `GET /learning` | what real fixes taught this computer, per problem: `fixes`, `worked`, and how much of its work the program kept (0 to 1): `first_work_kept`, `latest_work_kept` |
 | `GET /fixes` and `GET /fixes/{fix_id}` | history; `status` is applying, kept or rolled_back |
 
 Three ways to call `POST /fix/apply`:

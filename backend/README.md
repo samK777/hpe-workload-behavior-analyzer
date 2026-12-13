@@ -31,6 +31,8 @@ Tests: `.venv/bin/python -m pytest -q` (the ones that need Docker are skipped wh
    recovery, Member 2's optimiser searches for that stress. Member 3's rules check every candidate; if nothing passes, a person decides.
 5. **Apply and check**: limits are set on the container, stress is measured for up to 2 minutes, and the fix is kept only if stress stays
    below 0.30 for 3 measurements in a row. Otherwise everything is put back.
+   **It learns from the result**: when several safe fixes fit a problem, the gentlest one that still works on this computer takes over, so the program is slowed down less. This uses
+   the measurements that are taken anyway and stays in `data/learned.jsonl`; delete that file to start over. See `app/services/learning.py`.
 
 6. **Answer questions** typed in plain words (see "How /ask understands").
 

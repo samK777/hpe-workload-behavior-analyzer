@@ -21,6 +21,7 @@ HPE_DATA = Path(_env("HPE_DATA_DIR", str(Path.home() / "Desktop/Projects/HPE DAT
 _REPO_V3 = BACKEND_DIR.parent / "data/processed/ALL_MERGED_PREPROCESSED_V3.csv"   # when backend/ sits in the team repo
 V3_CSV = Path(_env("V3_CSV", str(_REPO_V3 if _REPO_V3.exists() else HPE_DATA / "ALL_MERGED_PREPROCESSED_V3.csv")))
 DATA_DIR = BACKEND_DIR / "data"
+LEARNED_FILE = Path(_env("LEARNED_FILE", str(DATA_DIR / "learned.jsonl")))        # what real fixes taught this computer
 SRC_DIR = BACKEND_DIR.parent / "src"             # the team's scripts, see core/
 RECOMMENDED_CSV = SRC_DIR / "optimization/safe_remediation/member2_recommended_settings.csv"
 ACTIONS_CSV = SRC_DIR / "optimization/safe_remediation/member1_recommended_actions.csv"
