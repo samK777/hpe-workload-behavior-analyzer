@@ -26,9 +26,17 @@ jobs:
           powershell -ExecutionPolicy Bypass -c "Get-Content -Raw backend/eval/run_windows.ps1 | iex" | Tee-Object out.txt
           if (-not (Select-String -Quiet "test was NOT started" out.txt)) { throw "it did not stop" }
           if (Select-String -Quiet "checkpoint" out.txt) { throw "the test was started" }
-      - name: The whole script, with short steps
+      - name: Without enough free space the test must not start
+        env: { FAULT_TEST_MIN_FREE_GB: "900000" }
+        run: |
+          powershell -ExecutionPolicy Bypass -c "Get-Content -Raw backend/eval/run_windows.ps1 | iex" | Tee-Object out.txt
+          if (-not (Select-String -Quiet "Not enough free space" out.txt)) { throw "it did not stop" }
+          if (Select-String -Quiet "Finding Python" out.txt) { throw "it went on" }
+      - name: The whole script, with short steps, on another drive
         env: { FAULT_TEST_SUPABASE_URL: "http://127.0.0.1:8123", FAULT_TEST_SHORT: "1" }
         run: |
+          Remove-Item -Recurse -Force "$env:USERPROFILE\hpe-fault-test"       # from the first step: it must not come back
+          if (-not (Test-Path D:\)) { New-Item -ItemType Directory C:\as-d | Out-Null; subst D: C:\as-d }
           @'
           import http.server
           class Store(http.server.BaseHTTPRequestHandler):
@@ -40,10 +48,14 @@ jobs:
           '@ | Set-Content -Encoding ascii store.py
           $store = Start-Process python store.py -PassThru
           Start-Sleep 3
-          powershell -ExecutionPolicy Bypass -c "Get-Content -Raw backend/eval/run_windows.ps1 | iex" | Tee-Object out.txt
+          powershell -ExecutionPolicy Bypass -c "Set-Item env:FAULT_TEST_DRIVE D; Get-Content -Raw backend/eval/run_windows.ps1 | iex" | Tee-Object out.txt
           Stop-Process $store
           Get-Content stored.txt
           if (-not (Select-String -Quiet "FINISHED SUCCESSFULLY: 13 of 13 steps" out.txt)) { throw "not every step worked" }
           foreach ($f in "upload_check.json", "_round1.csv", "_machine.json", "score_.*html") {
             if (-not (Select-String -Quiet $f stored.txt)) { throw "$f was not uploaded" }
+          }
+          if (Test-Path "$env:USERPROFILE\hpe-fault-test") { throw "something was written to C:" }
+          foreach ($f in "run_log.txt", "run_win_*.csv", "fault_test_results_windows.html") {
+            if (-not (Test-Path "D:\hpe-fault-test\$f")) { throw "$f is not on D:" }
           }

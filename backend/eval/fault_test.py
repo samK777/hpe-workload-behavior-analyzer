@@ -27,6 +27,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+if any(c in sys.argv for c in ("run", "check-load")):
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")     # a load starts many processes; numpy should not reserve memory for threads in each
+
 import numpy as np
 import pandas as pd
 
@@ -130,15 +133,88 @@ def _why(e):
     return str(e) if isinstance(e, RuntimeError) else repr(e)
 
 
+PART_FAILED = {41: "not enough free memory", 42: "disk is full"}     # exit codes of a part, see _Part
+
+
+class _Part(multiprocessing.Process):
+    """One process started by a team generator. The generators do not look at how their processes end, so a stress step
+    could lose its memory or disk load and still count as done; this remembers every process so that can be checked."""
+    started = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.part = kwargs["target"].__name__.strip("_")
+        _Part.started.append(self)
+
+    def run(self):
+        import errno
+        _watch_parts()
+        try:
+            super().run()
+            _check_parts()
+        except MemoryError:
+            sys.exit(41)
+        except OSError as e:
+            sys.exit(42 if e.errno == errno.ENOSPC else 43)
+        except _PartStopped as e:
+            sys.exit(e.code)
+
+
+class _PartStopped(RuntimeError):
+    def __init__(self, part, code):
+        super().__init__(f"the {part} part stopped early: {PART_FAILED.get(code, f'exit code {code}')}")
+        self.code = code
+
+
+def _watch_parts():
+    from types import SimpleNamespace
+    _Part.started = []
+    gen.multiprocessing = SimpleNamespace(Process=_Part)
+
+
+def _check_parts():
+    for p in _Part.started:
+        if p.exitcode:
+            raise _PartStopped(p.part, p.exitcode)
+
+
 def _run_generator(name, duration, intensity, reason_file):
-    """runs one generator in its own process (the team's, or the real download for the network fault); if it fails, writes the plain reason for the parent"""
+    """runs one generator in its own process (the team's, or the real download for the network fault); if it or any
+    process it started fails, writes the plain reason for the parent"""
     try:
+        _watch_parts()
         (network_intensive_real if name == "network_intensive" else getattr(gen, name))(duration, intensity=intensity)
+        _check_parts()
     except BaseException as e:                                          # noqa: BLE001 - reported, then exit 3
         try:
             Path(reason_file).write_text(_why(e), encoding="utf-8")
         finally:
             sys.exit(3)
+
+
+def _remove_leftovers():
+    """a disk load that was cut off leaves its last file behind (up to 100 MB)"""
+    import tempfile
+    for f in Path(tempfile.gettempdir()).glob("hpe_disk_stress_*.tmp"):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+
+
+def check_load(seconds=20):
+    """before the long test: a short try of the heaviest step. True when every part of it kept running"""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    reason = RESULTS / "load_check.txt"
+    reason.unlink(missing_ok=True)
+    p = multiprocessing.Process(target=_run_generator, args=("stress", seconds, "medium", str(reason)))
+    p.start()
+    p.join()
+    if p.exitcode:
+        print(f"load check failed: {reason.read_text(encoding='utf-8') if reason.exists() else f'exit code {p.exitcode}'}", flush=True)
+    reason.unlink(missing_ok=True)
+    _remove_leftovers()
+    return not p.exitcode
 
 
 def _plan(quick):
@@ -285,6 +361,7 @@ def _collect(quick, do_upload=False):
                         p.terminate()
                         p.join(timeout=10)
                     code = p.exitcode
+                    _remove_leftovers()
                     set_phase(0, "recovery", f, intensity, rnd, aid)
                     sample_for(recover)
                     if code not in (0, None, -15):                  # -15 = stopped by us after its time
@@ -573,6 +650,7 @@ if __name__ == "__main__":
     u = sp.add_parser("upload")
     u.add_argument("files", nargs="+")
     sp.add_parser("check-upload", help="send one tiny file to see whether uploading works")
+    sp.add_parser("check-load", help="20 seconds of the heaviest step, to see whether this machine can run it")
     ad = sp.add_parser("add", help="add finished Windows runs to the Windows model's training data")
     ad.add_argument("files", nargs="+")
     sp.add_parser("fetch", help="Mac: download the Windows uploads into eval/results/windows/")
@@ -588,6 +666,8 @@ if __name__ == "__main__":
         add(a.files)
     elif a.cmd == "check-upload":
         sys.exit(0 if check_upload() else 1)
+    elif a.cmd == "check-load":
+        sys.exit(0 if check_load() else 1)
     elif a.cmd == "upload":
         sys.exit(0 if all([upload(f) for f in a.files]) else 1)
     else:
