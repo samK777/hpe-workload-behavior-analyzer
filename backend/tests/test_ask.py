@@ -254,6 +254,8 @@ def windows(monkeypatch):
         return state["allowed"] and state["restart"]
 
     def install(command, **k):
+        if command != ["winget"]:                                       # another part of the app, reading the computer in the background
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
         state["done"].append("docker")
         state["installed"] = True
     monkeypatch.setattr(docker_setup, "_restart", False)
