@@ -1,7 +1,7 @@
 # Backend: HPE Workload Analyser
 
 FastAPI service that watches a machine, says what is wrong and why, finds a fix, applies it and rolls it back if it does not help.
-Every decision comes from the team's own models; no paid or online AI is called.
+Every decision comes from the team's own models and rules. An online AI (Groq) only words the answers in the chat.
 
 The easiest start is `python3 start.py` in the folder above: it does everything below and opens the console.
 
@@ -163,16 +163,16 @@ It scores the change on V3 runs and on Windows laptops the models never saw, and
 
 ## How /ask understands
 1. **Which language?** Hindi by its letters, Hinglish by common words, English by the words the examples use. Anything else is another language.
-2. **What is wanted?** Our own model (`app/services/language.py`): TF-IDF of words and letter groups, then logistic regression, trained in about a second on 508
-   sentences in `data/language/examples.txt`. It knows 11 meanings.
+2. **What is wanted?** Our own model (`app/services/language.py`): TF-IDF of words and letter groups, then logistic regression, trained in a few seconds on 582
+   sentences in `data/language/examples.txt`. It knows 12 meanings.
 3. **What is the answer?** `assistant.py` reads the machine and runs the same diagnosis as `/diagnose`. The sentences are written by hand in three languages (`texts.py`).
 4. **What can be done?** A button that calls a normal endpoint. `/ask` itself changes nothing.
 
 | Measured on | Right |
 |---|---|
 | 141 sentences in `data/language/check.txt`, never used for training | 91% |
-| of these, Hindi and Hinglish | 25 of 26 |
-| 5-fold cross-validation on the examples (harder: each example is meant to be different) | 70% |
+| of these, Hindi and Hinglish | 27 of 28 |
+| 5-fold cross-validation on the examples (harder: each example is meant to be different) | 67% |
 
 All sentences were written for this project, so real users may score lower. To teach it more, add lines to `examples.txt` and run `train_language.py` (a few seconds).
 
@@ -187,7 +187,7 @@ from our own code, and a sentence about this computer with a number that is not 
 - Optimiser and safety predictions are simulated. The before and after of a fix is measured, but only on synthetic test workloads, not on real services.
 - Strong memory pressure (measured stress of about 0.7 or more) does not reach 80% predicted recovery, so it waits for a person.
 - The API has no login. It listens on this machine only; do not put it on a network as it is.
-- The new version has not been run on a real Windows laptop yet; its Windows model was tested on recordings from three.
+- The whole service has been run on one real Windows laptop so far; its Windows model was tested on recordings from three.
 
 ## Saved models (models/, not in git)
 `.venv/bin/python train_models.py` (about 1 minute) rebuilds them from `ALL_MERGED_PREPROCESSED_V3.csv` using the settings in the team's scripts. The scores are kept in `data/scores.json` and measured again when the data or the code changes, or with `--scores`:

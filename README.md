@@ -132,11 +132,11 @@ Everyone collected data, and the preprocessing is joint work. From there each pe
 | Person | Main work |
 |---|---|
 | [Arshita](team-submissions/Arshita/README.md) | K-Means distance detection, root-cause table, LightGBM classifier |
-| [Ashish Lawaniya](team-submissions/Ashish-Lawaniya/README.md) | HDBSCAN detection, whose strongest anomalies root cause explains |
+| [Ashish Lawaniya](team-submissions/Ashish-Lawaniya/README.md) | HDBSCAN detection, whose strongest anomalies root cause explains, first version of the console |
 | [Avichal Khanna](team-submissions/Avichal-Khanna/README.md) | GMM detection, learned actions (optimiser 1), XGBoost classifier |
 | [Eshita](team-submissions/Eshita/README.md) | Cluster-size detection, anomaly explanations, dataset dashboards |
 | [Samriddhi Kapoor](team-submissions/Samriddhi-Kapoor/README.md) | Safety rules, controlled container trial, optimisation handoff |
-| [Ujjwal Kalra](team-submissions/Ujjwal-Kalra/README.md) | Random Forest, dendrogram detection, settings search (optimiser 2), live dashboard, backend |
+| [Ujjwal Kalra](team-submissions/Ujjwal-Kalra/README.md) | Random Forest, dendrogram detection, settings search (optimiser 2), live dashboard, Windows fault model, backend |
 
 ## Limits
 - **No confirmed anomaly labels.** Stress runs are only a stand-in, so flag rates are not accuracy.
