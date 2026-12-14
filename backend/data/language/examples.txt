@@ -1,4 +1,4 @@
-# Example sentences the language model learns from. One sentence per line under its meaning. Add your own and run train_models.py.
+# Example sentences the language model learns from. One sentence per line under its meaning. Add your own and run train_language.py.
 
 [problem]
 why does my browser keep crashing

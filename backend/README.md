@@ -87,6 +87,7 @@ app/services/     features, diagnosis, windows_model, team_detectors, root_cause
 app/core/         loads the team's own scripts from src/
 workload/         the image for the agent's test workloads
 train_models.py   builds models/ from the dataset
+train_language.py builds only the language model again
 eval/             fault test, best-version check, detector comparison
 supabase/         database tables, and the function for the online AI
 tests/
@@ -173,7 +174,7 @@ It scores the change on V3 runs and on Windows laptops the models never saw, and
 | of these, Hindi and Hinglish | 25 of 26 |
 | 5-fold cross-validation on the examples (harder: each example is meant to be different) | 70% |
 
-All sentences were written for this project, so real users may score lower. To teach it more, add lines to `examples.txt` and run `train_models.py`.
+All sentences were written for this project, so real users may score lower. To teach it more, add lines to `examples.txt` and run `train_language.py` (a few seconds).
 
 **The online AI (Groq).** It writes the answers, in any language. The backend sends the question, our own checked answer and, where needed, a sheet of measured facts (`computer.py`) to the
 function `supabase/functions/answer`, which holds the Groq key, so no key is needed on any computer. It never decides anything: buttons, the diagnosis and whether a program may be closed come

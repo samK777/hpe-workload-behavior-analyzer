@@ -201,7 +201,7 @@ def test_live_answer_shows_each_step_then_the_same_answer():
     steps, last = [x["step"] for x in lines[:-1]], lines[-1]["answer"]
     n = [s["n"] for s in steps]
     assert n[::2] == n[1::2] == list(range(len(n) // 2)) and len(n) >= 6             # each one when it starts and when it is done
-    assert steps[0]["result"] is None and steps[1]["result"] and steps[0]["text"] == texts.T["s_understand"][2]
+    assert steps[0]["result"] is None and steps[1]["result"] and steps[0]["text"] == "Aapka sawaal padh raha hoon: “mera laptop slow kyun hai”"
     assert last["steps"] == steps[1::2] and last["understood"]["intent"] == "problem"
 
 
@@ -349,7 +349,7 @@ def groq(monkeypatch, answer="That should work.", meaning="question", kind="none
     return sent
 
 
-@pytest.mark.parametrize("text", ["can i open photoshop and chrome together", "should i buy more ram", "what is an ssd", "how many open tabs do i have", "tell me a joke"])
+@pytest.mark.parametrize("text", ["can i open photoshop and chrome together", "should i buy more ram", "what is an ssd", "how many open tabs do i have"])
 def test_any_other_question_is_answered_by_groq_from_the_facts(monkeypatch, text):
     sent = groq(monkeypatch)
     a = ask(text)
@@ -437,3 +437,27 @@ def test_an_answer_never_claims_that_something_was_done(monkeypatch):
     assert a["answered_by"] == "own" and "Starting" not in a["answer"] and a["answer"].endswith("Press “Start a disk test”.")
     groq(monkeypatch, answer="Press Start a disk test.")
     assert ask("start a disk test")["answered_by"] == "groq"
+
+
+def test_the_progress_lines_say_what_is_really_done(monkeypatch):
+    monkeypatch.setattr(containers, "docker_status", lambda: {"available": True})
+    monkeypatch.setattr(containers, "host", lambda: {})
+    monkeypatch.setattr(containers, "list_workloads", lambda: [{"container": "a" * 12, "kind": "memory", "status": "Up 1 minute"}])
+    sent = groq(monkeypatch)
+    lines = {q: [s["text"] for s in ask(q)["steps"]] for q in (
+        "how much memory am i using", "which program is using the most cpu", "start a disk test", "stop the memory test", "undo the fix", "how much battery is left", "tell me a joke")}
+    assert lines["how much memory am i using"][1:] == ["Measuring how busy the memory is", "Groq is putting my answer into plain words"]
+    assert lines["which program is using the most cpu"][1] == "Finding the programs that use the most CPU"
+    assert lines["start a disk test"][1] == "Checking that Docker is ready for a test"
+    assert lines["stop the memory test"][1] == "Looking for a running memory test"
+    assert lines["undo the fix"][1] == "Looking for a fix that can be undone"
+    assert lines["how much battery is left"][1] == "Checking the battery"
+    assert lines["tell me a joke"][1:] == ["This is not about your computer, so Groq is answering it"]     # nothing is measured for it
+    assert "Right now: cpu" not in sent[-1]["facts"]
+    assert len({tuple(x[1:]) for x in lines.values()}) == len(lines)
+
+
+def test_every_sentence_exists_in_all_three_languages_with_the_same_gaps():
+    import re
+    for key, said in texts.T.items():
+        assert len(said) == 3 and len({frozenset(re.findall(r"{(\w+)", s)) for s in said}) == 1, key

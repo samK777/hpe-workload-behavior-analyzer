@@ -84,7 +84,7 @@ def test_job_cut_off_by_a_restart_does_not_run_for_ever():
 
 
 def test_every_endpoint_is_in_the_guide():
-    guide = (config.BACKEND_DIR / "API.md").read_text()
+    guide = (config.BACKEND_DIR / "API.md").read_text(encoding="utf-8")
     written = {(m, p) for m, p in re.findall(r"`(GET|POST|PUT|DELETE) (/[^`?\s]*)[^`]*`", guide)}
     assert paths() - written == set(), "missing in API.md"
     assert written - paths() == set(), "in API.md but not in the app"

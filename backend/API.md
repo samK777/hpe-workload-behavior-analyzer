@@ -96,7 +96,7 @@ Always the same shape, with a normal HTTP status:
  "facts": [{"label": "Disk", "value": "420.0 MB/s, very high"}],
  "actions": [{"kind": "fix", "label": "Fix the disk test", "method": "POST", "path": "/fix/apply", "body": {"container": "42b7cbdb3485"}}],
  "understood": {"intent": "problem", "confidence": 0.97, "resource": null},
- "steps": [{"n": 0, "text": "Understanding your question", "result": "Our language model reads it as: is something wrong? (97% sure)"}],
+ "steps": [{"n": 0, "text": "Reading your question: “why is my laptop slow?”", "result": "You mean: is something wrong? (97% sure)"}],
  "examples": [], "simulated": false}
 ```
 Show each item of `actions` as a button and send exactly its `method`, `path` and `body` when it is pressed. `kind` is `start`, `stop`, `fix`, `undo` or `docker`.
