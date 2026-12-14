@@ -59,14 +59,17 @@ class Steps:
 class Moment:
     """the machine as it was when the question arrived. Each part is read when an answer first needs it, so "what is swap?" reads nothing"""
 
-    def __init__(self, step, say):
-        self.step, self.say = step, say
+    def __init__(self, step, say, u, text):
+        self.step, self.say, self.u = step, say, u
+        self.closing = bool(u["intent"] == "programs" and set(language.clean(text).split()) & CLOSE)
+        # the progress lines name a part only when the question does; "why is it slow?" is about all of them
+        self.part = u["resource"] if u["sure"] and u["intent"] in ("readings", "programs", "computer") else None
 
     @cached_property
     def snap(self):
-        with self.step(self.say("s_read")) as s:
+        with self.step(self.say("s_read_one", part=self.say(f"load_{self.part}")) if self.part else self.say("s_read")) as s:
             snap = self.snap = telemetry.snapshot()
-            s["result"] = ", ".join(f"{self.say(p)} {self.now(p)}" for p in PARTS)
+            s["result"] = ", ".join(f"{self.say(p)} {self.now(p)}" for p in ([self.part] if self.part else PARTS))
         return snap
 
     @cached_property
@@ -75,14 +78,19 @@ class Moment:
 
     @cached_property
     def programs(self):
-        with self.step(self.say("s_programs")) as s:
+        most = self.part if self.part in WORTH else "cpu" if self.u["sure"] and self.u["intent"] == "programs" else None
+        with self.step(self.say("s_programs_close") if self.closing else self.say("s_programs_most", part=self.say(f"load_{most}")) if most else self.say("s_programs")) as s:
             found = self.programs = {}                  # app -> [CPU %, memory %]; one app often runs as many processes
             for p in telemetry.top_processes(10_000):
                 name = OURS if p["pid"] in (os.getpid(), os.getppid()) else re.sub(r"( Helper.*|\.exe)$", "", p["name"] or "?")
                 use = found.setdefault(name, [0.0, 0.0])
                 use[0] += p["cpu_percent"] or 0
                 use[1] += p["memory_percent"] or 0
-            if found:
+            if found and self.closing:
+                s["result"] = ", ".join(name for name, _ in self.closable("memory", 3) or self.closable("cpu", 3)) or None
+            elif found and most:
+                s["result"] = ", ".join(f"{_name(name, self.say)} {use:.0f}%" for name, use in self.busiest(most, 3))
+            elif found:
                 s["result"] = self.say("d_programs", n=len(found), cpu=_name(self.busiest()[0][0], self.say), memory=_name(self.busiest("memory")[0][0], self.say))
         return found
 
@@ -98,7 +106,7 @@ class Moment:
                 if not features.sampler.running:
                     features.sampler.start()
                 d = diagnosis.diagnose_live()
-                s["result"] = self.say("d_compare", s=d["alarming_seconds"], found=self.say("yes" if d["problem"] else "no"))
+                s["result"] = self.say("d_problem" if d["problem"] else "d_fine", s=str(d["alarming_seconds"]).split()[0])
                 return d, None
             except (features.Collecting, ApiError) as e:
                 error = e
@@ -134,7 +142,9 @@ def _name(name, say):
 
 def _running(at, say):
     """the agent's running test containers, or None when Docker is off"""
-    with at.step(say("s_tests")) as s:
+    intent, kind = at.u["intent"], at.u["kind"]
+    doing = {"undo": "s_tests_undo", "start_load": "s_tests_ready"}.get(intent) or ("s_tests_one" if kind else "s_tests")
+    with at.step(say(doing, load=_load(kind, say) if kind else "")) as s:
         try:
             containers.host()
             run = [w for w in containers.list_workloads() if str(w.get("status", "")).lower().startswith("up")]
@@ -142,7 +152,7 @@ def _running(at, say):
             s["result"] = say("d_no_docker")
             at.docker_reason = e.reason
             return None
-        s["result"] = say("d_tests", n=len(run))
+        s["result"] = say("d_tests", names=", ".join(_load(w, say) for w in run)) if run else say("d_no_tests")
         return run
 
 
@@ -306,13 +316,14 @@ def undo(u, text, at, say):
 
 
 def history(u, text, at, say):
-    with at.step(say("s_history")):
+    n = lambda rows: "200+" if len(rows) == 200 else len(rows)      # noqa: E731
+    with at.step(say("s_history")) as s:
         problems, fixes = store.list("incidents", limit=200), store.list("fixes", limit=200)
+        s["result"] = say("d_history", problems=n(problems), fixes=n(fixes))
     if not problems and not fixes:
         return say("no_history"), [], []
     last = next((f for f in fixes if f.get("stress_after") is not None), None)
     shown = [say("last_fix" if last.get("recovered") else "last_fix_undone", before=f"{last['stress_before']:.2f}", after=f"{last['stress_after']:.2f}")] if last else []
-    n = lambda rows: "200+" if len(rows) == 200 else len(rows)      # noqa: E731
     return " ".join(shown + [say("history", problems=n(problems), fixes=n(fixes), worked=sum(1 for f in fixes if f.get("recovered"))), say("see_pages")]), [], []
 
 
@@ -348,9 +359,9 @@ def explain(u, text, at, say):
 
 
 def about_computer(u, text, at, say):
-    with at.step(say("s_computer")):
-        c = computer.specs()
     what = computer.asked(set(language.clean(text).split()))
+    with at.step(say(f"s_{what}" if f"s_{what}" in texts.T else "s_computer")):
+        c = computer.specs()
     if what is None:
         return say("only_this"), [], []
     if what == "battery" and c["battery"] is None:
@@ -373,6 +384,7 @@ ASKS = re.compile(r"^(what|why|how|will|is|are|does|do|did|which|who|when|where|
 TESTS = {"test", "tests", "टेस्ट"}
 HARM = set("damage harm safe dangerous danger risk सुरक्षित नुकसान nuksaan nuksan".split())    # asked about safety, not what the test does
 WANT = set("buy more need enough upgrade chahiye kharidna चाहिए खरीदना".split())
+GENERAL = 0.70                                          # from here on a question that is not about the computer needs no readings
 COVERED = 0.75                                          # from here on our own short answer fits the question
 
 
@@ -416,11 +428,13 @@ def answer(text, report=None):
     """report: called with every progress line, see Steps"""
     step, spoken = Steps(report), language.spoken(text)
     say, foreign = texts.speaker(spoken), spoken is None
-    with step(say("s_understand")) as s:
+    with step(say("s_understand", q=text.strip() if len(text.strip()) <= 60 else text.strip()[:59] + "…")) as s:
         u = language.understand(text)
-        s["result"] = None if foreign else say("d_understand", meaning=say(f"m_{u['intent']}"), sure=f"{u['confidence'] * 100:.0f}%")
-    at, by, shown, got = Moment(step, say), "fallback", spoken or "English", None
-    needs_facts = foreign or uncovered(u, text) or u["intent"] in ("problem", "readings", "programs")
+        about = say(f"m_{u['intent']}") + (f" ({_load(u['kind'], say)})" if u["kind"] and u["intent"] != "other" else "")
+        s["result"] = None if foreign else say("d_understand" if u["sure"] else "d_unsure", meaning=about, sure=f"{u['confidence'] * 100:.0f}%")
+    at, by, shown, got = Moment(step, say, u, text), "fallback", spoken or "English", None
+    general = not foreign and u["intent"] == "other" and u["confidence"] >= GENERAL and not u["resource"]      # "how do I make tea?"
+    needs_facts = not general and (foreign or uncovered(u, text) or u["intent"] == "problem")
     if foreign:
         u["sure"] = False
         said, facts, buttons = say("sorry"), [], []
@@ -432,9 +446,11 @@ def answer(text, report=None):
         known = [] if foreign or not u["sure"] or said in (say("only_this"), say("no_word")) else [f"OUR OWN CHECKED ANSWER\n{said}"]
         known += [f"{f['label']}: {f['value']}" for f in facts]
         known.append("BUTTONS SHOWN UNDER THE ANSWER: " + (", ".join(b["label"] for b in buttons) or "none"))
+        if general:
+            known.append("This question is not about the computer, so no facts are needed. Answer it from what you know.")
         if needs_facts:
             known.append(computer.sheet(at, texts.speaker("English")))
-        with step(say("s_online")) as s:
+        with step(say("s_online_general" if general else "s_online_facts" if needs_facts else "s_online")) as s:
             got = online.ask(text, "\n".join(known))
             s["result"] = say("d_online" if got else "d_no_online")
     if got:

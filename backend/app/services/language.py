@@ -5,7 +5,7 @@ Letters and words are turned into TF-IDF numbers and a logistic regression picks
 small spelling mistakes do not matter. It knows English, Hindi, and Hindi typed in English letters (Hinglish). Which resource is meant (CPU, memory, disk, network) comes from a word list.
 It never says what is wrong with the machine: that is measured by services/diagnosis.py.
 
-Trained by train_models.py, about a second. Measured on data/language/check.txt, sentences it has never seen."""
+Trained by train_models.py, or alone by train_language.py. Measured on data/language/check.txt, sentences it has never seen."""
 import re
 import unicodedata
 from functools import lru_cache

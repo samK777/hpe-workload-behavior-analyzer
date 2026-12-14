@@ -121,15 +121,15 @@ function sorry(work: Doing, e: unknown, action?: AskAction, more: AskAction[] = 
 
 /** What is said after a button is pressed: English, Hindi and Hinglish, like the answers of the backend. */
 const SAY = {
-  starting: ['Starting the test. The very first time takes a minute or two', 'टेस्ट शुरू हो रहा है। पहली बार में एक-दो मिनट लगते हैं', 'Test shuru ho raha hai. Pehli baar mein ek-do minute lagte hain'],
-  fixing: ['Measuring the test and choosing a safe fix', 'टेस्ट को माप रहा हूँ और सुरक्षित फिक्स चुन रहा हूँ', 'Test ko maap raha hoon aur safe fix chun raha hoon'],
+  starting: ['Starting the {load} test in its own box', '{load} टेस्ट को उसके अपने डिब्बे में शुरू कर रहा हूँ', '{load} test ko uske apne dibbe mein shuru kar raha hoon'],
+  fixing: ['Measuring the {load} test and choosing a safe fix', '{load} टेस्ट को माप रहा हूँ और सुरक्षित फिक्स चुन रहा हूँ', '{load} test ko maap raha hoon aur safe fix chun raha hoon'],
   chosen: ['{who}. Passed the safety check', '{who}। सुरक्षा जाँच में पास', '{who}. Safety check mein pass'],
-  applying: ['Setting the new limits', 'नई सीमाएँ लगा रहा हूँ', 'Nayi limits laga raha hoon'],
-  measuring: ['Measuring again to see if it helped', 'फिर से माप रहा हूँ कि फ़ायदा हुआ या नहीं', 'Phir se maap raha hoon ki fayda hua ya nahi'],
+  applying: ['Setting new limits on the {load} test', '{load} टेस्ट पर नई सीमाएँ लगा रहा हूँ', '{load} test par nayi limits laga raha hoon'],
+  measuring: ['Measuring the {load} test again to see if its stress fell', '{load} टेस्ट को फिर से माप रहा हूँ कि उसका स्ट्रेस घटा या नहीं', '{load} test ko phir se maap raha hoon ki uska stress ghata ya nahi'],
   stress: ['Stress: {path}', 'स्ट्रेस: {path}', 'Stress: {path}'],
   steps: ['{n} steps, {s} seconds', '{n} कदम, {s} सेकंड', '{n} steps, {s} second'],
   undoing: ['Putting the old settings back', 'पुरानी सेटिंग वापस ला रहा हूँ', 'Purani settings wapas la raha hoon'],
-  stopping: ['Stopping the test', 'टेस्ट रोक रहा हूँ', 'Test rok raha hoon'],
+  stopping: ['Stopping the {load} test', '{load} टेस्ट रोक रहा हूँ', '{load} test rok raha hoon'],
   started: ['The test is running. Watch its stress go up in the chart. Give it a few seconds, then press Fix it.', 'टेस्ट चल रहा है। चार्ट में उसका स्ट्रेस बढ़ते देखिए। कुछ सेकंड रुकिए, फिर "ठीक करें" दबाइए।', 'Test chal raha hai. Chart mein uska stress badhte dekhiye. Kuch second rukiye, phir "Theek karein" dabaiye.'],
   stopped: ['The test is stopped. Everything is back to normal.', 'टेस्ट रुक गया है। सब पहले जैसा है।', 'Test ruk gaya hai. Sab pehle jaisa hai.'],
   undone: ['Done. The old settings are back, so the stress will rise again.', 'हो गया। पुरानी सेटिंग वापस आ गई है, इसलिए स्ट्रेस फिर बढ़ेगा।', 'Ho gaya. Purani settings wapas aa gayi hain, isliye stress phir badhega.'],
@@ -188,10 +188,31 @@ const undoButton = (fix_id: string): AskAction => ({ kind: 'undo', label: say('b
 const why = (text: unknown) => String(text || 'unknown').trim().replace(/\.$/, '');
 const anyFailed = (restored?: Record<string, string>) => Object.values(restored ?? {}).some((v) => String(v).startsWith('failed'));
 
+const LOADS: Record<string, [string, string, string]> = {
+  cpu: ['CPU', 'सीपीयू', 'CPU'],
+  memory: ['memory', 'मेमोरी', 'memory'],
+  disk: ['disk', 'डिस्क', 'disk'],
+  network: ['network', 'नेटवर्क', 'network'],
+  bursty: ['stop-and-go CPU', 'रुक-रुक कर चलने वाला सीपीयू', 'stop-and-go CPU'],
+  stress: ['mixed', 'मिला-जुला', 'mixed'],
+};
+/** The name of the test a button is about, so that a progress line can say which one it is working on. */
+async function loadOf(action: AskAction) {
+  let kind = action.body?.kind;
+  if (action.kind === 'fix' || action.kind === 'stop') {
+    const box = String(action.body?.container ?? action.path.split('/').at(-1));
+    const { workloads } = await call<{ workloads: { container?: string; kind?: string }[] }>('GET', '/workloads', undefined, 5000, true).catch(() => ({ workloads: [] }));
+    kind = workloads.find((w) => w.container === box)?.kind;
+  }
+  return LOADS[String(kind)]?.[Math.max(0, LANGUAGES.indexOf(language))] ?? '';
+}
+/** A line without the name of the test has a gap: close it. */
+const doing = (key: keyof typeof SAY, load: string) => say(key, { load }).replace(/ {2,}/g, ' ').trim();
+
 const WAIT = { start: 'starting', fix: 'fixing', undo: 'undoing', stop: 'stopping', ask: 'again', docker: 'dockerStart' } as const;
 
 /** Waits for the fix; the line in the chart is drawn when the new limits are on and measuring starts. */
-async function finished(id: string, { begin, result }: Doing): Promise<Job<Record<string, any>>> {
+async function finished(id: string, { begin, result }: Doing, load = ''): Promise<Job<Record<string, any>>> {
   for (let marked = false, lostAt = 0; ; ) {
     let job: Job<Record<string, any>>;
     try {
@@ -210,7 +231,7 @@ async function finished(id: string, { begin, result }: Doing): Promise<Job<Recor
     if (job.progress && !marked) {
       marked = true;
       set({ marks: [...chat.marks, { t: Date.now(), text: say('mFix') }] });
-      begin(say('measuring'));
+      begin(doing('measuring', load));
     }
     await pause(1000);
   }
@@ -237,12 +258,15 @@ export async function run(action: AskAction, messageId: number) {
   let goOn: string | undefined;
   const work = start(laneOf(action));
   const { begin, result, reply } = work;
-  begin(say(WAIT[action.kind]));
+  const load = await loadOf(action);
+  begin(doing(WAIT[action.kind], load));
+  // only the first test has to wait for its box, so this is said only when it really takes long
+  const slow = action.kind === 'start' ? setTimeout(() => begin(say('stillStarting')), 12000) : undefined;
   try {
     // with Docker off nothing was started or changed, so it is safe to press again for the person while Docker starts
     const before = action.kind === 'start' ? await boxes().catch(() => []) : [];
     const r = await again(
-      () => call<Record<string, any>>(action.method, action.path, action.body ?? undefined, 600000, true),
+      () => call<Record<string, any>>(action.method, action.path, action.body ?? undefined, 600000, true).finally(() => clearTimeout(slow)),
       [4000, 6000, 8000, 10000],
       (e) => (e as ApiError).code === 'docker_unavailable' && reasonOf(e) === 'not_running',
       (n, of) => begin(say('dockerWait', { n: String(n), of: String(of) })),
@@ -271,7 +295,7 @@ export async function run(action: AskAction, messageId: number) {
       set({ marks: [...chat.marks, { t: Date.now(), text: say('mUndo') }] });
       if (anyFailed(restored)) return reply({ tone: 'warn', text: say('partly'), actions: [stopButton(fix.container)] });
       reply({ tone: 'ok', text: say('undone'), actions: [fixButton(fix.container), stopButton(fix.container)] });
-    } else await fix(action, r, work);
+    } else await fix(action, r, work, load);
   } catch (e) {
     const err = e as ApiError;
     if (err.code === 'needs_review')
@@ -293,18 +317,18 @@ export async function run(action: AskAction, messageId: number) {
 
 const SOURCES: Record<string, string> = { member1: 'Optimiser 1 (learned action)', member2: 'Optimiser 2 (searched settings)', search: 'Optimiser 2 (new search for this stress)' };
 
-async function fix(action: AskAction, started: Record<string, any>, work: Doing) {
+async function fix(action: AskAction, started: Record<string, any>, work: Doing, load: string) {
   const { begin, result, reply } = work;
   const box = String(action.body?.container);
   watchBox(box);
   const limits = (names: string[]) => names.map((k) => `${label(k.replace('_cap', ''))} ${k.endsWith('_cap') ? pct(started.settings[k]) : num(started.settings[k], k === 'workers' ? 0 : 2)}`).join(', ');
   const who = String(started.source).split(',')[0];
   result(say('chosen', { who: SOURCES[who] ?? cap(who) }));
-  begin(say('applying'));
+  begin(doing('applying', load));
   const applying = work.steps().length - 1;
   let job: Job<Record<string, any>>;
   try {
-    job = await finished(started.job_id, work);
+    job = await finished(started.job_id, work, load);
   } catch (e) {
     return reply({ tone: 'warn', text: say((e as ApiError).code === 'not_found' ? 'restarted' : 'lostFix'), actions: [stopButton(box)] });
   }

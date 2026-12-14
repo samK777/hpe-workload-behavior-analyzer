@@ -93,12 +93,24 @@ def install():
 
 
 def train():
-    def go():
-        say("Training the models on the team's data. The first time this takes a few minutes")
+    """all models when their data or code changed, only the language model (seconds) when only that one did"""
+    trained = []
+
+    def everything():
+        say("Training the models on the team's data. This takes a minute or more, and only happens again when an update changes them")
         run(PYTHON, "train_models.py", cwd=BACKEND, why="Training the models")
-    inputs = [BACKEND / "train_models.py", BACKEND / "requirements.txt", BACKEND / "data/language",
-              BACKEND / "app/services/language.py", BACKEND / "app/services/root_cause.py"]
-    once("models", stamp(*inputs), (BACKEND / "models/model_meta.json").exists() and (BACKEND / "models/language.pkl").exists(), go)
+        trained.append("language")
+
+    def language():
+        if not trained:
+            say("Teaching the language model the new sentences. This takes a few seconds")
+            run(PYTHON, "train_language.py", cwd=BACKEND, why="Training the language model")
+    services, models, src = BACKEND / "app/services", BACKEND / "models", ROOT / "src"
+    once("models", stamp(BACKEND / "train_models.py", BACKEND / "requirements.txt", BACKEND / "data/fault_test", ROOT / "data/processed",
+                         src / "preprocessing/preprocess.py", src / "anomaly_detection/gmm/gmm_anomaly_detection.py",
+                         *(services / f"{x}.py" for x in ("features", "root_cause", "team_detectors", "windows_model"))),
+         (models / "model_meta.json").exists(), everything)
+    once("language", stamp(BACKEND / "data/language", services / "language.py", BACKEND / "train_language.py"), (models / "language.pkl").exists(), language)
 
 
 def npm():
