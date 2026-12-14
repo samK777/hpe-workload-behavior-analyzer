@@ -1,6 +1,6 @@
 # Ashish Lawaniya
 
-Anomaly detection by density (HDBSCAN V3.3), whose labels the root-cause stage is built on.
+Anomaly detection by density (HDBSCAN V3.3), whose labels the root-cause stage is built on, and the first version of the console.
 
 ## Work
 | Stage | What | Files | Status |
@@ -8,6 +8,7 @@ Anomaly detection by density (HDBSCAN V3.3), whose labels the root-cause stage i
 | 1. Collection | Windows runs for the shared dataset | [`src/collection/`](../../src/collection/) (shared) | completed |
 | 4. Anomaly detection | HDBSCAN V3.3 | [code](../../src/anomaly_detection/hdbscan/v33_hdbscan.py), [report](../../docs/anomaly-detection/evidence/hdbscan-report.pdf) | completed |
 | 4. Anomaly detection | 18 output tables: clusters, quality checks, workload and time profiles | [tables](../../results/anomaly-detection/hdbscan-v3.3/) | completed |
+| Console | First version of the web console: live readings, diagnosis, incidents, fixes, optimiser, models and research pages | [code](../../frontend/), [guide](../../frontend/README.md) | completed |
 
 ## How it works
 - **Features:** 52 scaled readings plus 5 missing-value indicators. Elapsed time and intensity are left out so the model cannot lean on them.
@@ -25,6 +26,7 @@ Anomaly detection by density (HDBSCAN V3.3), whose labels the root-cause stage i
 ## In the final system
 - The 430 high-confidence anomalies are the ones the team's root-cause tables explain.
 - The backend scores live readings with this method in `/diagnose`. On three labelled Windows laptops it caught 48% of fault time, the most of the three clustering detectors. Its tests get the same 1,074 and 430.
+- The console is the part people see. It is served by the backend and opens by itself when the application starts.
 
 ## Limits
 - There are no confirmed anomaly labels, so these are flag rates, not accuracy.
