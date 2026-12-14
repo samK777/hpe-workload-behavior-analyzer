@@ -398,6 +398,38 @@ def test_the_long_windows_test_first_checks_the_upload(monkeypatch, tmp_path, an
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize("broken,reason", [(None, None), ("memory_intensive", "not enough free memory"), ("disk_intensive", "disk is full")])
+def test_a_stress_step_that_loses_a_part_is_not_counted_as_done(monkeypatch, tmp_path, broken, reason):
+    import errno
+    import multiprocessing as mp
+    import sys as _s
+    from pathlib import Path as _P
+    if _s.platform == "win32":
+        pytest.skip("needs fork; the Windows check runs the real script")
+    _s.path.insert(0, str(_P(__file__).resolve().parent.parent / "eval"))
+    import fault_test as ft
+
+    def fail(duration, intensity):
+        raise MemoryError if broken == "memory_intensive" else OSError(errno.ENOSPC, "full")
+    for part in ["cpu_intensive", "memory_intensive", "disk_intensive", "network_intensive"]:
+        ok = lambda duration, intensity: None                                           # noqa: E731
+        f = fail if part == broken else ok
+        f.__name__ = part
+        monkeypatch.setattr(ft.gen, part, f)
+    fork = mp.get_context("fork")
+    monkeypatch.setattr(ft._Part, "_start_method", "fork", raising=False)
+    monkeypatch.setattr(ft._Part, "_Popen", staticmethod(fork.Process._Popen))
+    monkeypatch.setattr(ft.gen, "multiprocessing", ft.gen.multiprocessing)              # put back afterwards
+    why = tmp_path / "why.txt"
+    if broken is None:
+        ft._run_generator("stress", 1, "medium", str(why))
+        assert not why.exists()
+    else:
+        with pytest.raises(SystemExit):
+            ft._run_generator("stress", 1, "medium", str(why))
+        assert why.read_text() == f"the {broken} part stopped early: {reason}"
+
+
 # ---- the Windows model (app/services/windows_model.py) ----
 from app.services import windows_model as _wm
 

@@ -1,7 +1,9 @@
 # One-command labelled fault test for Windows (about 75 minutes). Run in PowerShell:
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/backend/eval/run_windows.ps1 | iex"
+# When C: is full, keep everything on another drive, here D: (folder D:\hpe-fault-test):
+#   powershell -ExecutionPolicy Bypass -c "Set-Item env:FAULT_TEST_DRIVE D; irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/backend/eval/run_windows.ps1 | iex"
 # It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder, checks that
-# uploading to Supabase works (if not, it stops there), runs the test, uploads the readings, scores them with the team
+# uploading to Supabase works and that the laptop can carry the heaviest load (if not, it stops there), runs the test, uploads the readings, scores them with the team
 # models and opens a results page.
 # Every network step is retried. Readings are saved as they are taken, so whatever was collected is kept and
 # uploaded even if something fails later. It changes no system settings.
@@ -11,8 +13,16 @@ $ProgressPreference = "SilentlyContinue"          # makes downloads much faster 
 $env:PYTHONUTF8 = "1"                             # names with accents or other scripts in the user folder are fine
 $Branch = if ($env:FAULT_TEST_BRANCH) { $env:FAULT_TEST_BRANCH } else { "main" }    # another branch only for the automatic checks
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
-$Work   = Join-Path $env:USERPROFILE "hpe-fault-test"
-$Desk   = [Environment]::GetFolderPath("Desktop")
+$Drive  = "$env:FAULT_TEST_DRIVE".Trim().TrimEnd(":", "\").ToUpper()
+$MinFree = if ($env:FAULT_TEST_MIN_FREE_GB) { [double]$env:FAULT_TEST_MIN_FREE_GB } else { 5 }    # another amount only for the automatic checks
+if ($Drive) {
+    if ($Drive -notmatch "^[A-Z]$" -or -not (Test-Path "${Drive}:\")) { Write-Host "There is no drive $Drive on this laptop. Nothing was started." -ForegroundColor Yellow; return }
+    $Work = "${Drive}:\hpe-fault-test"
+    $Desk = $Work                                   # the copies stay on that drive too
+} else {
+    $Work = Join-Path $env:USERPROFILE "hpe-fault-test"
+    $Desk = [Environment]::GetFolderPath("Desktop")
+}
 if (-not $Desk) { $Desk = $Work }                   # no Desktop folder found: keep the copies next to the data
 $Log    = Join-Path $Work "run_log.txt"
 
@@ -33,7 +43,26 @@ function Retry([string]$what, [scriptblock]$block, [int]$tries = 4) {
     }
 }
 
+function FreeGB([string]$letter) { [Math]::Round(([IO.DriveInfo]$letter).AvailableFreeSpace / 1GB, 1) }
+$on = $Work.Substring(0, 1)
+$free = FreeGB $on
+if ($free -lt $MinFree) {
+    Say "Not enough free space on ${on}: ($free GB free, $MinFree GB needed), so the test was NOT started"
+    $other = [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq "Fixed" -and $_.IsReady -and $_.AvailableFreeSpace -ge $MinFree * 1GB } |
+             Sort-Object AvailableFreeSpace | Select-Object -Last 1
+    if ($other) {
+        $o = $other.Name.Substring(0, 1)
+        Write-Host "Drive ${o}: has room. Run this instead:" -ForegroundColor Yellow
+        Write-Host "powershell -ExecutionPolicy Bypass -c `"Set-Item env:FAULT_TEST_DRIVE $o; irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/backend/eval/run_windows.ps1 | iex`""
+    } else { Write-Host "Free some space and run the same command again." -ForegroundColor Yellow }
+    return
+}
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
+if ($Drive) {                                       # temporary files and pip's downloads go there as well, for this window only
+    $env:TEMP = $env:TMP = Join-Path $Work "temp"
+    $env:PIP_CACHE_DIR = Join-Path $Work "pip-cache"
+    New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+}
 try { Start-Transcript -Path $Log -Append | Out-Null } catch {}
 
 try {
@@ -89,7 +118,9 @@ try {
     return
 }
 
-Say "4/7  Checking that uploading to Supabase works"
+Write-Host "everything is kept in $Work ($free GB free at the start)"
+
+Say "4/7  Checking that uploading to Supabase works, then 20 seconds of the heaviest load"
 $canUpload = $false
 Push-Location $backend
 try { & $vpy eval/fault_test.py check-upload; $canUpload = ($LASTEXITCODE -eq 0) } catch { Write-Host "upload check: $_" -ForegroundColor Yellow }
@@ -100,7 +131,19 @@ if (-not $canUpload) {
     try { Stop-Transcript | Out-Null } catch {}
     return
 }
-Write-Host "  the upload works, starting the test" -ForegroundColor Green
+Write-Host "  the upload works, trying the heaviest load" -ForegroundColor Green
+$canLoad = $false
+Push-Location $backend
+try { & $vpy eval/fault_test.py check-load; $canLoad = ($LASTEXITCODE -eq 0) } catch { Write-Host "load check: $_" -ForegroundColor Yellow }
+finally { Pop-Location }
+if (-not $canLoad) {
+    $sys = $env:SystemDrive.Substring(0, 1)
+    Say "This laptop cannot run the heaviest load right now (reason above), so the test was NOT started"
+    Write-Host "Nothing was measured and no time was lost. Close other apps and free a few GB on ${sys}: ($(FreeGB $sys) GB free now; Windows needs room there when memory fills up), then run the same command again. Log: $Log" -ForegroundColor Yellow
+    try { Stop-Transcript | Out-Null } catch {}
+    return
+}
+Write-Host "  the load works, starting the test" -ForegroundColor Green
 
 Say "5/7  Running the test (about 65 minutes, with checkpoints) - leave the laptop alone, plugged in. Downloads up to about 840 MB for the network test"
 $results = Join-Path $backend "eval\results"
@@ -136,7 +179,7 @@ if (-not $status -or -not $status.all_uploaded) {
 } else { $uploadedNow = $true }
 
 Say "7/7  Scoring with the team models (installs the backend packages and trains the models: a few minutes)"
-$page = $null
+$page = $null; $noScore = ""
 try {
     Retry "Installing backend packages" { & $vpy -m pip install --quiet --disable-pip-version-check -r (Join-Path $backend "requirements.txt") }
     Push-Location $backend
@@ -149,14 +192,20 @@ try {
     Copy-Item $html.FullName $page -Force
     Push-Location $backend
     try { & $vpy eval/fault_test.py upload $html.FullName } catch {} finally { Pop-Location }
-} catch { Write-Host "scoring skipped: $_ (the readings can be scored on the Mac)" -ForegroundColor Yellow }
+} catch { $noScore = "$_"; Write-Host "scoring skipped: $_" -ForegroundColor Yellow }
 
 # ---------- final summary ----------
 $steps = if ($status) { "$($status.steps_done) of $($status.steps_total) steps, $($status.readings) readings" } else { "readings saved" }
 $sent = "NOT uploaded (reason shown above) - send $($csv.Name) from the Desktop by hand"
 if ($uploadedNow) { $sent = "uploaded to Supabase on the second try (fault-test-results/windows)" }
 if ($status -and $status.all_uploaded) { $sent = "uploaded to Supabase (fault-test-results/windows)" }
-if ($status -and $status.complete) {
+if ($status -and $status.complete -and -not $page) {
+    Write-Host "`n==================================================" -ForegroundColor Yellow
+    Write-Host " TEST FINISHED, BUT NOT SCORED: $steps" -ForegroundColor Yellow
+    Write-Host "   - $noScore" -ForegroundColor Yellow
+    Write-Host " The readings are complete and can be scored on another computer; no need to run the test again. Data: $sent" -ForegroundColor Yellow
+    Write-Host "==================================================" -ForegroundColor Yellow
+} elseif ($status -and $status.complete) {
     Write-Host "`n==================================================" -ForegroundColor Green
     Write-Host " FINISHED SUCCESSFULLY: $steps" -ForegroundColor Green
     if ($env:FAULT_TEST_SHORT -eq "1" -and -not $env:FAULT_TEST_SUPABASE_URL) { $sent = "short check, nothing uploaded" }
@@ -169,6 +218,6 @@ if ($status -and $status.complete) {
     Write-Host " Everything collected was kept. Data: $sent" -ForegroundColor Yellow
     Write-Host "==================================================" -ForegroundColor Yellow
 }
-Write-Host "Copies on the Desktop: $($csv.Name)$(if ($page) { ', fault_test_results_windows.html' }). Log: $Log"
+Write-Host "Copies in ${Desk}: $($csv.Name)$(if ($page) { ', fault_test_results_windows.html' }). Log: $Log"
 try { if ($page) { Start-Process $page } else { Start-Process explorer.exe "/select,`"$deskCsv`"" } } catch {}
 try { Stop-Transcript | Out-Null } catch {}
