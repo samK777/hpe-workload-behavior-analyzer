@@ -371,6 +371,33 @@ def test_network_fault_reports_too_little_traffic(monkeypatch):
         ft._network_ready()
 
 
+@pytest.mark.parametrize("answer,works", [(200, True), (403, False), (None, False)])
+def test_the_long_windows_test_first_checks_the_upload(monkeypatch, tmp_path, answer, works):
+    import io
+    import sys as _s
+    import urllib.error
+    import urllib.request
+    from pathlib import Path as _P
+    _s.path.insert(0, str(_P(__file__).resolve().parent.parent / "eval"))
+    import fault_test as ft
+
+    class Stored(io.BytesIO):
+        status = 200
+
+    def send(req, timeout):
+        if answer is None:
+            raise OSError("offline")
+        if answer != 200:
+            raise urllib.error.HTTPError(req.full_url, answer, "refused", {}, io.BytesIO(b"not allowed"))
+        return Stored()
+    monkeypatch.setattr(urllib.request, "urlopen", send)
+    monkeypatch.setattr(ft, "RESULTS", tmp_path)
+    monkeypatch.setattr(ft, "SHORT", False)
+    monkeypatch.setattr(ft.time, "sleep", lambda s: None)
+    assert ft.check_upload() is works
+    assert not list(tmp_path.iterdir())
+
+
 # ---- the Windows model (app/services/windows_model.py) ----
 from app.services import windows_model as _wm
 

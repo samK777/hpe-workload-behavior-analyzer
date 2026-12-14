@@ -42,10 +42,10 @@ MACHINE = {"Windows": "WIN", "Darwin": "MAC"}.get(platform.system(), platform.sy
 
 # Upload (Windows runs only): Supabase Storage, bucket fault-test-results, folder windows/.
 # The publishable key is public by design; the bucket only lets it ADD new files (no read, overwrite or delete).
-SUPABASE_URL = "https://xvuuvcsbneejvnxpqqpt.supabase.co"
+SUPABASE_URL = os.getenv("FAULT_TEST_SUPABASE_URL") or "https://xvuuvcsbneejvnxpqqpt.supabase.co"   # another address only for the automatic checks
 PUBLISHABLE_KEY = "sb_publishable_Ip0G7vLxLkozTa20xxMwtA_HMqMJgqw"
 BUCKET = "fault-test-results"
-SHORT = os.getenv("FAULT_TEST_SHORT") == "1"     # checks the whole script in minutes: all steps, short times, nothing uploaded
+SHORT = os.getenv("FAULT_TEST_SHORT") == "1"     # checks the whole script in minutes: all steps, short times, nothing sent to the real Supabase
 
 # Network fault: paced downloads from Cloudflare's public speed-test server. Nothing about the laptop is sent.
 NET_HOST = "speed.cloudflare.com"
@@ -347,7 +347,7 @@ def upload(path, tries=6):
     import urllib.error
     import urllib.request
     path = Path(path)
-    if SHORT:
+    if SHORT and not os.getenv("FAULT_TEST_SUPABASE_URL"):
         print(f"short check: {path.name} not uploaded", flush=True)
         return "short-check"
     name = f"{'windows' if MACHINE == 'WIN' else MACHINE.lower()}/{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(4)}_{path.name}"
@@ -369,9 +369,21 @@ def upload(path, tries=6):
             print(f"upload try {i + 1} failed ({e.code}); retrying", flush=True)
         except Exception as e:
             print(f"upload try {i + 1} failed ({e!r}); retrying", flush=True)
-        time.sleep(min(5 * 2 ** i, 120))
+        if i + 1 < tries:
+            time.sleep(min(5 * 2 ** i, 120))
     print(f"upload gave up after {tries} tries; file kept at {path}", flush=True)
     return None
+
+
+def check_upload():
+    """before the long test: sends one tiny file the same way the readings are sent. True when Supabase stored it"""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    f = RESULTS / "upload_check.json"
+    f.write_text(json.dumps({"upload_check": True}))
+    try:
+        return upload(f, tries=4) is not None
+    finally:
+        f.unlink(missing_ok=True)
 
 
 def fetch():
@@ -560,6 +572,7 @@ if __name__ == "__main__":
     s_.add_argument("--no-open", action="store_true")
     u = sp.add_parser("upload")
     u.add_argument("files", nargs="+")
+    sp.add_parser("check-upload", help="send one tiny file to see whether uploading works")
     ad = sp.add_parser("add", help="add finished Windows runs to the Windows model's training data")
     ad.add_argument("files", nargs="+")
     sp.add_parser("fetch", help="Mac: download the Windows uploads into eval/results/windows/")
@@ -573,6 +586,8 @@ if __name__ == "__main__":
         fetch()
     elif a.cmd == "add":
         add(a.files)
+    elif a.cmd == "check-upload":
+        sys.exit(0 if check_upload() else 1)
     elif a.cmd == "upload":
         sys.exit(0 if all([upload(f) for f in a.files]) else 1)
     else:

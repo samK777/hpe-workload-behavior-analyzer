@@ -1,0 +1,49 @@
+name: Windows measuring script
+# runs backend/eval/run_windows.ps1 as a Windows user would, with short steps and a stand-in for Supabase
+on:
+  pull_request:
+    paths: ["backend/eval/**", "backend/app/core/**", "backend/train_models.py", "backend/requirements.txt", ".github/workflows/windows-test.yml", "!**/*.md"]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      FAULT_TEST_BRANCH: ${{ github.head_ref || github.ref_name }}
+    defaults:
+      run:
+        shell: powershell                # the Windows PowerShell 5.1 that every laptop has
+    steps:
+      - uses: actions/checkout@v4
+      - name: Without a working upload the test must not start
+        env: { FAULT_TEST_SUPABASE_URL: "http://127.0.0.1:9" }
+        run: |
+          powershell -ExecutionPolicy Bypass -c "Get-Content -Raw backend/eval/run_windows.ps1 | iex" | Tee-Object out.txt
+          if (-not (Select-String -Quiet "test was NOT started" out.txt)) { throw "it did not stop" }
+          if (Select-String -Quiet "checkpoint" out.txt) { throw "the test was started" }
+      - name: The whole script, with short steps
+        env: { FAULT_TEST_SUPABASE_URL: "http://127.0.0.1:8123", FAULT_TEST_SHORT: "1" }
+        run: |
+          @'
+          import http.server
+          class Store(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  size = len(self.rfile.read(int(self.headers["Content-Length"])))
+                  open("stored.txt", "a").write(f"{self.path} {size}\n")
+                  self.send_response(200); self.send_header("Content-Length", "0"); self.end_headers()
+          http.server.HTTPServer(("127.0.0.1", 8123), Store).serve_forever()
+          '@ | Set-Content -Encoding ascii store.py
+          $store = Start-Process python store.py -PassThru
+          Start-Sleep 3
+          powershell -ExecutionPolicy Bypass -c "Get-Content -Raw backend/eval/run_windows.ps1 | iex" | Tee-Object out.txt
+          Stop-Process $store
+          Get-Content stored.txt
+          if (-not (Select-String -Quiet "FINISHED SUCCESSFULLY: 13 of 13 steps" out.txt)) { throw "not every step worked" }
+          foreach ($f in "upload_check.json", "_round1.csv", "_machine.json", "score_.*html") {
+            if (-not (Select-String -Quiet $f stored.txt)) { throw "$f was not uploaded" }
+          }

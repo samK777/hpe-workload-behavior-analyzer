@@ -1,14 +1,15 @@
 # One-command labelled fault test for Windows (about 75 minutes). Run in PowerShell:
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/samK777/hpe-workload-behavior-analyzer/main/backend/eval/run_windows.ps1 | iex"
-# It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder, runs the
-# test, uploads the readings, scores them with the team models and opens a results page.
+# It downloads the backend into %USERPROFILE%\hpe-fault-test, sets up Python packages in its own folder, checks that
+# uploading to Supabase works (if not, it stops there), runs the test, uploads the readings, scores them with the team
+# models and opens a results page.
 # Every network step is retried. Readings are saved as they are taken, so whatever was collected is kept and
 # uploaded even if something fails later. It changes no system settings.
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"          # makes downloads much faster in Windows PowerShell 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $env:PYTHONUTF8 = "1"                             # names with accents or other scripts in the user folder are fine
-$Branch = "main"
+$Branch = if ($env:FAULT_TEST_BRANCH) { $env:FAULT_TEST_BRANCH } else { "main" }    # another branch only for the automatic checks
 $Zip    = "https://codeload.github.com/samK777/hpe-workload-behavior-analyzer/zip/refs/heads/$Branch"
 $Work   = Join-Path $env:USERPROFILE "hpe-fault-test"
 $Desk   = [Environment]::GetFolderPath("Desktop")
@@ -36,7 +37,7 @@ New-Item -ItemType Directory -Force -Path $Work | Out-Null
 try { Start-Transcript -Path $Log -Append | Out-Null } catch {}
 
 try {
-    Say "1/6  Finding Python"
+    Say "1/7  Finding Python"
     $pyExe = $null; $pyArgs = @()
     # prefer versions every package has Windows wheels for; any Python 3.9+ still works for the test itself
     foreach ($c in @(@("py", "-3.12"), @("py", "-3.11"), @("py", "-3.13"), @("py", "-3.10"), @("py", "-3"), @("python"))) {
@@ -61,7 +62,7 @@ try {
     }
     Write-Host "using: $pyExe $pyArgs"
 
-    Say "2/6  Downloading the test (team repo, branch $Branch)"
+    Say "2/7  Downloading the test (team repo, branch $Branch)"
     $zipFile = Join-Path $Work "code.zip"
     Retry "Download" { Invoke-WebRequest -UseBasicParsing -Uri $Zip -OutFile $zipFile -TimeoutSec 300 }
     $src = Join-Path $Work "code"
@@ -70,7 +71,7 @@ try {
     $backend = Get-ChildItem -Path $src -Directory | ForEach-Object { Join-Path $_.FullName "backend" } | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $backend) { throw "backend folder not found in the download" }
 
-    Say "3/6  Installing psutil, numpy, pandas (in $Work\venv only)"
+    Say "3/7  Installing psutil, numpy, pandas, python-dotenv (in $Work\venv only)"
     $venv = Join-Path $Work "venv"
     $vpy = Join-Path $venv "Scripts\python.exe"
     if (Test-Path $vpy) {                          # left half-built by an earlier run that was stopped: start again
@@ -80,7 +81,7 @@ try {
     }
     if (-not (Test-Path $vpy)) { Retry "Creating the venv" { & $pyExe @pyArgs -m venv $venv } 2 }
     Retry "pip upgrade" { & $vpy -m pip install --quiet --disable-pip-version-check --upgrade pip }
-    Retry "Installing psutil numpy pandas" { & $vpy -m pip install --quiet --disable-pip-version-check psutil numpy pandas }
+    Retry "Installing packages" { & $vpy -m pip install --quiet --disable-pip-version-check psutil numpy pandas python-dotenv }
 } catch {
     Say "Setup failed before the test started: $_"
     Write-Host "Nothing was measured. Check the internet connection and run the same command again. Log: $Log" -ForegroundColor Yellow
@@ -88,7 +89,20 @@ try {
     return
 }
 
-Say "4/6  Running the test (about 65 minutes, with checkpoints) - leave the laptop alone, plugged in. Downloads up to about 840 MB for the network test"
+Say "4/7  Checking that uploading to Supabase works"
+$canUpload = $false
+Push-Location $backend
+try { & $vpy eval/fault_test.py check-upload; $canUpload = ($LASTEXITCODE -eq 0) } catch { Write-Host "upload check: $_" -ForegroundColor Yellow }
+finally { Pop-Location }
+if (-not $canUpload) {
+    Say "The upload to Supabase does not work (reason above), so the test was NOT started"
+    Write-Host "Nothing was measured and no time was lost. Check the internet connection and run the same command again. Log: $Log" -ForegroundColor Yellow
+    try { Stop-Transcript | Out-Null } catch {}
+    return
+}
+Write-Host "  the upload works, starting the test" -ForegroundColor Green
+
+Say "5/7  Running the test (about 65 minutes, with checkpoints) - leave the laptop alone, plugged in. Downloads up to about 840 MB for the network test"
 $results = Join-Path $backend "eval\results"
 $statusFile = Join-Path $results "last_status.json"
 for ($run = 1; $run -le 2; $run++) {                # if the test cannot even start, it is tried once more
@@ -111,7 +125,7 @@ if (-not $csv) {
 $deskCsv = Join-Path $Desk $csv.Name
 Copy-Item $csv.FullName $deskCsv -Force
 
-Say "5/6  Making sure everything is uploaded"
+Say "6/7  Making sure everything is uploaded"
 if (-not $status -or -not $status.all_uploaded) {
     $again = @($csv.FullName) + @(Get-ChildItem $results -Filter "*_machine.json" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { $_.FullName })
     Push-Location $backend
@@ -121,7 +135,7 @@ if (-not $status -or -not $status.all_uploaded) {
     $uploadedNow = ($LASTEXITCODE -eq 0)
 } else { $uploadedNow = $true }
 
-Say "6/6  Scoring with the team models (installs the backend packages and trains the models: a few minutes)"
+Say "7/7  Scoring with the team models (installs the backend packages and trains the models: a few minutes)"
 $page = $null
 try {
     Retry "Installing backend packages" { & $vpy -m pip install --quiet --disable-pip-version-check -r (Join-Path $backend "requirements.txt") }
@@ -145,7 +159,7 @@ if ($status -and $status.all_uploaded) { $sent = "uploaded to Supabase (fault-te
 if ($status -and $status.complete) {
     Write-Host "`n==================================================" -ForegroundColor Green
     Write-Host " FINISHED SUCCESSFULLY: $steps" -ForegroundColor Green
-    if ($env:FAULT_TEST_SHORT -eq "1") { $sent = "short check, nothing uploaded" }
+    if ($env:FAULT_TEST_SHORT -eq "1" -and -not $env:FAULT_TEST_SUPABASE_URL) { $sent = "short check, nothing uploaded" }
     Write-Host " Data: $sent" -ForegroundColor Green
     Write-Host "==================================================" -ForegroundColor Green
 } else {
