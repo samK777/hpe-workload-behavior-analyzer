@@ -10,6 +10,7 @@ Anomaly detection by probability (GMM), learned action selection (optimisation M
 | 4. Anomaly detection | Gaussian Mixture Model | [code](../../src/anomaly_detection/gmm/), [report](../../docs/anomaly-detection/evidence/gmm-report.pdf), [settings](../../docs/anomaly-detection/gmm/), [tables](../../results/anomaly-detection/gmm/) | completed, code rebuilt from the report |
 | 4. Anomaly detection | Isolation Forest, COPOD, ECOD, Autoencoder, One-Class SVM, LOF and PCA compared | [team comparison](../../docs/classification/evidence/Team_Approach_Comparison.pdf) | completed, report only |
 | 6. Optimisation | Member 1: learned actions | [code](../../src/optimization/learned_actions/member1_rl_bandits.py), [tuning](../../src/optimization/learned_actions/tune_hyperparameters.py), [report](../../docs/optimization/evidence/member1-rl-bandits-report.pdf), [18 actions](../../src/optimization/safe_remediation/member1_recommended_actions.csv) | simulated |
+| 6. Optimisation | Optimiser page: BO vs GA vs random search comparison on the selected case, and trials drawn live while a search runs | [page](../../frontend/src/pages/Optimiser.tsx), [hooks](../../frontend/src/api/hooks.ts), [test](../../backend/tests/test_api.py) | completed |
 
 ## How it works
 - **GMM:** describes the data as a blend of bell-shaped clouds over 47 scaled features and flags the 10% least likely rows. The number of clouds is chosen by BIC. Unlike a dendrogram, it can score a new reading straight away.
